@@ -93,6 +93,7 @@ TOKENS_HEX = {
     "coral": "D9534F",
     "coralDeep": "B53531",
     "sage": "5C8D6B",
+    "ink": "2C1608",
 }
 
 TOKEN_BASE = {}
@@ -258,22 +259,28 @@ def place_lights(cam, key, fill, target=(0, 0, 0), distance=7.0):
 # --------------------------------------------------------------------------------------
 
 
-def clay_material(token, sss_scale=0.05):
-    key = (token, round(sss_scale, 3))
+def clay_material(token, sss_scale=0.05, roughness=0.65, emission_strength=0.0):
+    key = (token, round(sss_scale, 3), round(roughness, 2), round(emission_strength, 2))
     if key in _MATERIALS:
         return _MATERIALS[key]
-    mat = bpy.data.materials.new(f"Clay_{token}_{round(sss_scale, 3)}")
+    mat = bpy.data.materials.new(
+        f"Clay_{token}_{round(sss_scale, 3)}_{round(roughness, 2)}_{round(emission_strength, 2)}"
+    )
     mat.use_nodes = True
     bsdf = mat.node_tree.nodes["Principled BSDF"]
-    bsdf.inputs["Base Color"].default_value = token_linear(token)
-    bsdf.inputs["Roughness"].default_value = 0.65
+    col = token_linear(token)
+    bsdf.inputs["Base Color"].default_value = col
+    bsdf.inputs["Roughness"].default_value = roughness
     bsdf.inputs["Metallic"].default_value = 0.0
-    bsdf.inputs["Specular IOR Level"].default_value = 0.3
+    bsdf.inputs["Specular IOR Level"].default_value = 0.35 if roughness < 0.55 else 0.3
     bsdf.inputs["Subsurface Weight"].default_value = 0.08
     bsdf.inputs["Subsurface Radius"].default_value = (1.0, 0.6, 0.4)
     bsdf.inputs["Subsurface Scale"].default_value = sss_scale
     bsdf.inputs["Sheen Weight"].default_value = 0.1
     bsdf.inputs["Coat Weight"].default_value = 0.0
+    if emission_strength > 0.0 and "Emission Color" in bsdf.inputs:
+        bsdf.inputs["Emission Color"].default_value = col
+        bsdf.inputs["Emission Strength"].default_value = emission_strength
     _MATERIALS[key] = mat
     return mat
 
@@ -292,12 +299,18 @@ def _select_only(obj):
     bpy.context.view_layer.objects.active = obj
 
 
-def finish(obj, token, bevel_frac=0.08, bevel=True, segments=3, angle=30.0, sss=None):
+def finish(obj, token, bevel_frac=0.08, bevel=True, segments=3, angle=30.0, sss=None,
+           roughness=0.65, emission_strength=0.0):
     _select_only(obj)
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
     dims = [d for d in obj.dimensions if d > 1e-6]
     smallest = min(dims) if dims else 0.1
-    mat = clay_material(token, sss if sss is not None else max(0.01, 0.12 * smallest))
+    mat = clay_material(
+        token,
+        sss if sss is not None else max(0.01, 0.12 * smallest),
+        roughness=roughness,
+        emission_strength=emission_strength,
+    )
     obj.data.materials.clear()
     obj.data.materials.append(mat)
     if bevel:
@@ -434,6 +447,223 @@ def boolean_cut(obj, cutter, bevel_width=None):
     cutter.hide_render = True
     cutter.hide_viewport = True
     cutter.display_type = "WIRE"
+    return obj
+
+
+def stadium_ring(name, straight_len, loop_r, tube_r, token, location=(0, 0, 0),
+                 matrix_rot=None, rotation=(0, 0, 0), seg_arc=20, roughness=0.62):
+    """True 3D plump clay stadium/capsule chain ring swept along a smooth closed curve."""
+    half = straight_len / 2.0
+    pts = []
+    # Right semicircle (-90° to +90°)
+    for i in range(seg_arc):
+        a = radians(-90.0 + 180.0 * i / seg_arc)
+        pts.append((half + loop_r * math.cos(a), loop_r * math.sin(a), 0.0))
+    # Left semicircle (+90° to +270°)
+    for i in range(seg_arc):
+        a = radians(90.0 + 180.0 * i / seg_arc)
+        pts.append((-half + loop_r * math.cos(a), loop_r * math.sin(a), 0.0))
+
+    curve_data = bpy.data.curves.new(name + "_curve", type="CURVE")
+    curve_data.dimensions = "3D"
+    curve_data.bevel_depth = tube_r
+    curve_data.bevel_resolution = 14
+    curve_data.use_fill_caps = True
+    spline = curve_data.splines.new("POLY")
+    spline.points.add(len(pts) - 1)
+    for idx, (x, y, z) in enumerate(pts):
+        spline.points[idx].co = (x, y, z, 1.0)
+    spline.use_cyclic_u = True
+
+    obj = bpy.data.objects.new(name, curve_data)
+    _link(obj)
+    _select_only(obj)
+    bpy.ops.object.convert(target="MESH")
+    obj = bpy.context.active_object
+    obj.name = name
+    if matrix_rot is not None:
+        obj.rotation_euler = matrix_rot.to_euler()
+    else:
+        obj.rotation_euler = [radians(a) for a in rotation]
+    obj.location = location
+    return finish(obj, token, bevel=False, roughness=roughness)
+
+
+def capsule_rod(name, radius, length, token, location=(0, 0, 0), rotation=(0, 0, 0), roughness=0.62):
+    """Smooth clay capsule (cylinder with hemispherical end caps) along local Y."""
+    half = max(0.001, length / 2.0)
+    curve_data = bpy.data.curves.new(name + "_curve", type="CURVE")
+    curve_data.dimensions = "3D"
+    curve_data.bevel_depth = radius
+    curve_data.bevel_resolution = 12
+    curve_data.use_fill_caps = False
+    spline = curve_data.splines.new("POLY")
+    spline.points.add(1)
+    spline.points[0].co = (0.0, -half, 0.0, 1.0)
+    spline.points[1].co = (0.0, half, 0.0, 1.0)
+
+    obj = bpy.data.objects.new(name, curve_data)
+    _link(obj)
+    _select_only(obj)
+    bpy.ops.object.convert(target="MESH")
+    obj = bpy.context.active_object
+    obj.name = name
+
+    # Add smooth hemispherical caps on both ends
+    root = bpy.data.objects.new(name + "_root", None)
+    _link(root)
+    finish(obj, token, bevel=False, roughness=roughness)
+    obj.parent = root
+    c1 = sphere(name + "_cap_a", radius, token, location=(0.0, -half, 0.0), segments=32)
+    c2 = sphere(name + "_cap_b", radius, token, location=(0.0, half, 0.0), segments=32)
+    c1.data.materials[0] = obj.data.materials[0]
+    c2.data.materials[0] = obj.data.materials[0]
+    c1.parent = root
+    c2.parent = root
+    root.location = location
+    root.rotation_euler = [radians(a) for a in rotation]
+    return root
+
+
+def bezier_clay_shape(name, start_pt, cubic_segs, viewbox_center, scale,
+                      extrude, bevel_depth, token, location=(0, 0, 0),
+                      rotation=(0, 0, 0), roughness=0.45):
+    """Converts a closed 2D SVG cubic Bezier path into a plump, pillowy 3D clay mesh."""
+    cx, cy = viewbox_center
+
+    def to_xy(pt):
+        return ((pt[0] - cx) * scale, (cy - pt[1]) * scale, 0.0)
+
+    # cubic_segs: list of (c1, c2, end_pt) forming a closed loop returning to start_pt
+    n = len(cubic_segs)
+    curve_data = bpy.data.curves.new(name + "_curve", type="CURVE")
+    curve_data.dimensions = "2D"
+    curve_data.fill_mode = "BOTH"
+    curve_data.resolution_u = 28
+    curve_data.extrude = extrude
+    curve_data.bevel_depth = bevel_depth
+    curve_data.bevel_resolution = 14
+
+    spline = curve_data.splines.new("BEZIER")
+    spline.bezier_points.add(n - 1)
+    spline.use_cyclic_u = True
+
+    anchors = [start_pt] + [seg[2] for seg in cubic_segs[:-1]]
+    for i in range(n):
+        bp = spline.bezier_points[i]
+        bp.handle_left_type = "FREE"
+        bp.handle_right_type = "FREE"
+        bp.co = to_xy(anchors[i])
+        bp.handle_right = to_xy(cubic_segs[i][0])
+        prev_seg = cubic_segs[(i - 1) % n]
+        bp.handle_left = to_xy(prev_seg[1])
+
+    obj = bpy.data.objects.new(name, curve_data)
+    _link(obj)
+    _select_only(obj)
+    bpy.ops.object.convert(target="MESH")
+    obj = bpy.context.active_object
+    obj.name = name
+    obj.location = location
+    obj.rotation_euler = [radians(a) for a in rotation]
+    return finish(obj, token, bevel=False, roughness=roughness)
+
+
+def hollow_qr_finder(name, size, thickness, token, location=(0, 0, 0), parent=None):
+    """True hollow 3D clay QR finder pattern (beveled outer ring + core cube, showing base through gap)."""
+    root = bpy.data.objects.new(name, None)
+    _link(root)
+    bar_w = size * 0.165
+    half = size / 2.0 - bar_w / 2.0
+    # 4 sides of the hollow frame
+    parts = [
+        slab(name + "_t", size, bar_w, thickness, token, radius=bar_w * 0.42,
+             bevel_frac=0.30, location=(0, half, 0)),
+        slab(name + "_b", size, bar_w, thickness, token, radius=bar_w * 0.42,
+             bevel_frac=0.30, location=(0, -half, 0)),
+        slab(name + "_l", bar_w, size, thickness, token, radius=bar_w * 0.42,
+             bevel_frac=0.30, location=(-half, 0, 0)),
+        slab(name + "_r", bar_w, size, thickness, token, radius=bar_w * 0.42,
+             bevel_frac=0.30, location=(half, 0, 0)),
+        slab(name + "_c", size * 0.36, size * 0.36, thickness, token, radius=size * 0.08,
+             bevel_frac=0.28, location=(0, 0, 0)),
+    ]
+    for p in parts:
+        p.parent = root
+    root.location = location
+    if parent is not None:
+        root.parent = parent
+    return root
+
+
+def l_bracket(name, arm_len, bar_w, thickness, token, location=(0, 0, 0), rot_z=0.0):
+    """Chunky L-shaped viewfinder corner bracket in 3D clay (default: top-left corner)."""
+    pts = [
+        (0.0, 0.0),
+        (arm_len, 0.0),
+        (arm_len, -bar_w),
+        (bar_w, -bar_w),
+        (bar_w, -arm_len),
+        (0.0, -arm_len),
+    ]
+    obj = extrude_profile(name, pts, thickness, token, bevel_frac=0.28, segments=3)
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.translate(bm, vec=(0, 0, -thickness / 2), verts=bm.verts[:])
+    bm.to_mesh(obj.data)
+    bm.free()
+    obj.location = location
+    obj.rotation_euler = (0.0, 0.0, radians(rot_z))
+    return obj
+
+
+def curved_redirect_arrow(name, token="gold", location=(0, 0, 0), thickness=0.20, scale=1.0):
+    """Plump 3D clay right-turn curved redirect arrow matching the browser redirect icon."""
+    # Smooth 90-degree elbow from vertical stem turning right into a chunky softly rounded arrowhead.
+    w = 0.24 * scale
+    r_in = 0.19 * scale
+    r_out = r_in + w
+    cx, cy = 0.20 * scale, -0.18 * scale
+    stem_bot = -0.78 * scale
+    head_base_x = 0.36 * scale
+    head_tip_x = 0.78 * scale
+    head_half = 0.28 * scale
+    mid_y = cy + r_in + w / 2.0
+
+    pts = []
+    # Softly rounded bottom of vertical stem
+    pts.append((cx - r_out + 0.05 * scale, stem_bot))
+    pts.append((cx - r_in - 0.05 * scale, stem_bot))
+    pts.append((cx - r_in, stem_bot + 0.05 * scale))
+    # Inner arc rising from stem up to horizontal arm (180° -> 90°)
+    for i in range(13):
+        a = radians(180.0 - 90.0 * i / 12)
+        pts.append((cx + r_in * math.cos(a), cy + r_in * math.sin(a)))
+    # Lower horizontal neck into softly rounded bottom barb
+    pts.append((head_base_x, cy + r_in))
+    pts.append((head_base_x, mid_y - head_half + 0.04 * scale))
+    pts.append((head_base_x + 0.04 * scale, mid_y - head_half))
+    # Softly rounded arrowhead tip
+    pts.append((head_tip_x - 0.03 * scale, mid_y - 0.03 * scale))
+    pts.append((head_tip_x, mid_y))
+    pts.append((head_tip_x - 0.03 * scale, mid_y + 0.03 * scale))
+    # Softly rounded top barb
+    pts.append((head_base_x + 0.04 * scale, mid_y + head_half))
+    pts.append((head_base_x, mid_y + head_half - 0.04 * scale))
+    pts.append((head_base_x, cy + r_out))
+    # Outer arc curving from horizontal top down into left side of stem (90° -> 180°)
+    for i in range(17):
+        a = radians(90.0 + 90.0 * i / 16)
+        pts.append((cx + r_out * math.cos(a), cy + r_out * math.sin(a)))
+    pts.append((cx - r_out, stem_bot + 0.05 * scale))
+
+    obj = extrude_profile(name, pts, thickness, token, bevel_frac=0.36, segments=4)
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.translate(bm, vec=(0, 0, -thickness / 2), verts=bm.verts[:])
+    bm.to_mesh(obj.data)
+    bm.free()
+    obj.location = location
     return obj
 
 
@@ -742,60 +972,224 @@ def build_hero_qr_scene():
 
 
 def build_feature_routing():
-    """Clay phone slab with two directional route arrows (iOS / Android split)."""
-    phone("feat_phone", 0.92, 1.65, 0.18, body="primary", screen="clay",
-          radius=0.18, location=(-0.22, 0, 0.85), rotation=(78, 0, 10))
-    # Two stacked route capsules floating beside it
-    slab("route_ios", 0.82, 0.34, 0.16, "gold", radius=0.15,
-         location=(0.45, 0.26, 1.18), rotation=(78, 0, -8))
-    slab("route_and", 0.82, 0.34, 0.16, "sage", radius=0.15,
-         location=(0.52, 0.22, 0.66), rotation=(78, 0, -8))
+    """3D clay browser card with link badge, pill rows, and curved right-turn redirect arrow."""
+    # Main Warm Pearl browser window body
+    slab("rt_body", 1.76, 1.44, 0.22, "clay", radius=0.22, bevel_frac=0.30,
+         location=(0.0, -0.10, 0.0))
+    # Deep Rust top browser title bar slightly wider than body
+    slab("rt_bar", 1.92, 0.40, 0.28, "primary", radius=0.14, bevel_frac=0.32,
+         location=(0.0, 0.56, 0.04))
+    # Three plump window control dots (Pearl, Coral, Honey Gold)
+    for idx, (dx, tok) in enumerate([(0.24, "clay"), (0.48, "coral"), (0.72, "gold")]):
+        sphere(f"rt_dot_{idx}", 0.095, tok, location=(dx, 0.56, 0.21), scale=(1.0, 1.0, 0.58))
+
+    # Left rounded square badge in Deep Rust containing interlocking Honey Gold chain links
+    slab("rt_link_tile", 0.78, 0.78, 0.14, "primary", radius=0.15, bevel_frac=0.30,
+         location=(-0.38, -0.06, 0.15))
+    mat_a = Matrix.Rotation(radians(-36.0), 4, "Z") @ Matrix.Rotation(radians(22.0), 4, "X")
+    mat_b = Matrix.Rotation(radians(-36.0), 4, "Z") @ Matrix.Rotation(radians(-48.0), 4, "X")
+    stadium_ring("rt_mini_link_a", 0.14, 0.085, 0.036, "gold",
+                 location=(-0.47, 0.005, 0.265), matrix_rot=mat_a, seg_arc=16)
+    stadium_ring("rt_mini_link_b", 0.14, 0.085, 0.036, "goldLight",
+                 location=(-0.29, -0.125, 0.265), matrix_rot=mat_b, seg_arc=16)
+
+    # Right 3 stacked pill bars in warm Coral / Terracotta (top 2 clearly visible above the arrow)
+    for idx, (py, pw) in enumerate([(0.18, 0.64), (-0.02, 0.64), (-0.22, 0.50)]):
+        px = 0.42 - (0.64 - pw) / 2.0
+        slab(f"rt_pill_{idx}", pw, 0.135, 0.11, "coral" if idx != 1 else "primaryLight",
+             radius=0.068, bevel_frac=0.36, location=(px, py, 0.15))
+
+    # Prominent chunky Honey Gold curved right-turn redirect arrow overlapping bottom-right
+    curved_redirect_arrow("rt_arrow", token="gold", location=(0.38, -0.24, 0.27),
+                          thickness=0.19, scale=0.88)
+
+
+def _build_qr_viewfinder_badge(prefix):
+    """Chunky 3D clay QR badge with Deep Rust rim, Warm Pearl face, corner brackets & crisp QR matrix."""
+    # Deep Rust outer rounded clay rim
+    slab(f"{prefix}_rim", 1.84, 1.84, 0.24, "primary", radius=0.36, bevel_frac=0.30)
+    # Warm Pearl raised rounded inner plate
+    slab(f"{prefix}_plate", 1.56, 1.56, 0.14, "clay", radius=0.26, bevel_frac=0.28,
+         location=(0.0, 0.0, 0.11))
+
+    # 4 Espresso L-shaped viewfinder corner brackets
+    z_qr = 0.21
+    l_bracket(f"{prefix}_br_tl", 0.27, 0.085, 0.08, "ink", location=(-0.62, 0.62, z_qr), rot_z=0.0)
+    l_bracket(f"{prefix}_br_tr", 0.27, 0.085, 0.08, "ink", location=(0.62, 0.62, z_qr), rot_z=-90.0)
+    l_bracket(f"{prefix}_br_br", 0.27, 0.085, 0.08, "ink", location=(0.62, -0.62, z_qr), rot_z=180.0)
+    l_bracket(f"{prefix}_br_bl", 0.27, 0.085, 0.08, "ink", location=(-0.62, -0.62, z_qr), rot_z=90.0)
+
+    # 3 crisp hollow QR finder squares (TL, TR, BL)
+    hollow_qr_finder(f"{prefix}_f_tl", 0.36, 0.08, "ink", location=(-0.27, 0.27, z_qr))
+    hollow_qr_finder(f"{prefix}_f_tr", 0.36, 0.08, "ink", location=(0.27, 0.27, z_qr))
+    hollow_qr_finder(f"{prefix}_f_bl", 0.36, 0.08, "ink", location=(-0.27, -0.27, z_qr))
+
+    # Crisp 3D QR data modules (center timing & bottom-right pattern)
+    m = 0.105
+    modules = [
+        # Top center vertical timing strip
+        (0.0, 0.39, m, m),
+        (0.0, 0.18, m, m * 2.1),
+        # Left middle timing dots
+        (-0.39, 0.0, m, m),
+        (-0.22, 0.0, m, m),
+        (-0.05, 0.0, m, m),
+        # Bottom-right crisp QR data cluster
+        (0.12, 0.0, m * 2.0, m),
+        (0.38, 0.0, m, m),
+        (0.08, -0.14, m, m * 1.9),
+        (0.24, -0.14, m * 1.9, m),
+        (0.39, -0.22, m, m * 1.8),
+        (0.08, -0.37, m, m * 1.6),
+        (0.24, -0.33, m, m),
+        (0.41, -0.41, m, m),
+    ]
+    for i, (mx, my, mw, mh) in enumerate(modules):
+        slab(f"{prefix}_mod_{i}", mw, mh, 0.08, "ink", radius=0.022,
+             bevel_frac=0.25, location=(mx, my, z_qr))
 
 
 def build_feature_studio():
-    """Clay QR tile with three colorful clay palette beads."""
-    slab("studio_tile", 1.45, 1.45, 0.24, "clay", radius=0.30)
-    qr_finder("st_f1", 0.44, 0.12, "primary", inner_token="clay", dot_token="primaryDeep",
-              location=(-0.34, 0.32, 0.15))
-    qr_finder("st_f2", 0.44, 0.12, "primaryLight", inner_token="clay", dot_token="primary",
-              location=(-0.34, -0.32, 0.15))
-    sphere("st_bead1", 0.22, "gold", location=(0.36, 0.34, 0.26), scale=(1, 1, 0.72))
-    sphere("st_bead2", 0.22, "coral", location=(0.40, -0.10, 0.26), scale=(1, 1, 0.72))
-    sphere("st_bead3", 0.20, "primary", location=(0.12, -0.40, 0.26), scale=(1, 1, 0.72))
+    """QR Code viewfinder clay tile for Branded QR Studio feature card."""
+    _build_qr_viewfinder_badge("fst")
 
 
 def build_feature_gdpr():
-    """Forest-green clay shield with embossed gold checkmark."""
+    """Deep Rust clay shield with embossed Honey Gold checkmark."""
     shield_mesh("gdpr_shield", 1.55, 1.85, 0.30, "primary")
     box("gdpr_chk_a", (0.42, 0.18, 0.16), "gold", location=(-0.18, -0.10, 0.20), rotation=(0, 0, -45))
     box("gdpr_chk_b", (0.78, 0.18, 0.16), "gold", location=(0.16, 0.06, 0.20), rotation=(0, 0, 45))
 
 
 def build_metric_links():
-    """Two interlocking clay chain links in forest green and gold."""
-    torus_link("link_a", 0.46, 0.15, "primary", location=(-0.30, 0.0, 0.0),
-               rotation=(25, 15, 35), scale=(1.35, 0.85, 1.0))
-    torus_link("link_b", 0.46, 0.15, "gold", location=(0.30, 0.0, 0.08),
-               rotation=(-55, -15, 35), scale=(1.35, 0.85, 1.0))
+    """Two plump interlocking 3D clay stadium chain links in Honey Gold & Deep Rust."""
+    mat_a = Matrix.Rotation(radians(45.0), 4, "Z") @ Matrix.Rotation(radians(22.0), 4, "X")
+    mat_b = Matrix.Rotation(radians(45.0), 4, "Z") @ Matrix.Rotation(radians(-46.0), 4, "X")
+    stadium_ring("link_a", 0.56, 0.38, 0.17, "gold",
+                 location=(-0.29, -0.29, 0.0), matrix_rot=mat_a, seg_arc=24)
+    stadium_ring("link_b", 0.56, 0.38, 0.17, "primary",
+                 location=(0.29, 0.29, 0.0), matrix_rot=mat_b, seg_arc=24)
 
 
 def build_metric_scans():
-    """Cream clay QR scanner frame with bright gold scan beam."""
-    slab("scan_bg", 1.45, 1.45, 0.20, "clay", radius=0.28)
-    # 4 corner L brackets approximated by corner blocks
-    for i, (cx, cy) in enumerate([(-0.44, 0.44), (0.44, 0.44), (-0.44, -0.44), (0.44, -0.44)]):
-        slab(f"sc_c{i}", 0.34, 0.34, 0.12, "primary", radius=0.10, location=(cx, cy, 0.13))
-    slab("scan_beam", 1.24, 0.18, 0.16, "gold", radius=0.09, location=(0, 0, 0.20))
+    """Chunky 3D clay QR scanner badge with glowing Crimson Coral horizontal laser bar."""
+    # Deep Rust outer rounded clay rim
+    slab("sc_rim", 1.80, 1.80, 0.26, "primary", radius=0.36, bevel_frac=0.30)
+    # Warm Pearl inner clay plate
+    slab("sc_plate", 1.52, 1.52, 0.14, "clay", radius=0.24, bevel_frac=0.28,
+         location=(0.0, 0.0, 0.11))
+
+    z_qr = 0.21
+    # 3 bold hollow Espresso QR finder squares
+    hollow_qr_finder("sc_f_tl", 0.48, 0.09, "ink", location=(-0.38, 0.38, z_qr))
+    hollow_qr_finder("sc_f_tr", 0.48, 0.09, "ink", location=(0.38, 0.38, z_qr))
+    hollow_qr_finder("sc_f_bl", 0.48, 0.09, "ink", location=(-0.38, -0.38, z_qr))
+
+    # Crisp center & bottom-right 3D QR modules matching the scanner reference
+    sc_mods = [
+        (0.0, 0.42, 0.15, 0.30),
+        (0.11, 0.08, 0.15, 0.18),
+        (0.11, -0.24, 0.15, 0.52),
+        (0.32, -0.52, 0.56, 0.18),
+        (0.50, -0.36, 0.18, 0.22),
+        (0.36, -0.26, 0.15, 0.15),
+        (0.36, -0.05, 0.15, 0.15),
+    ]
+    for i, (mx, my, mw, mh) in enumerate(sc_mods):
+        slab(f"sc_mod_{i}", mw, mh, 0.09, "ink", radius=0.025,
+             bevel_frac=0.24, location=(mx, my, z_qr))
+
+    # Signature horizontal Crimson Coral laser scan bar overhanging left & right edges
+    bar = slab("sc_laser", 2.16, 0.22, 0.16, "coral", radius=0.11, bevel_frac=0.38,
+               location=(0.0, -0.03, 0.31))
+    bar.data.materials[0] = clay_material("coral", sss_scale=0.04, roughness=0.45, emission_strength=0.25)
+
+    # Subtle warm coral bounce light beneath the scan bar illuminating the lower QR face
+    glow_data = bpy.data.lights.new("sc_laser_glow", type="AREA")
+    glow_data.energy = 10.0
+    glow_data.size = 1.4
+    glow_data.size_y = 0.24
+    glow_data.shape = "RECTANGLE"
+    glow_data.color = hex_to_linear(TOKENS_HEX["coral"])[:3]
+    glow_obj = bpy.data.objects.new("sc_laser_glow", glow_data)
+    _link(glow_obj)
+    glow_obj.location = (0.0, -0.20, 0.46)
+    aim(glow_obj, (0.0, -0.28, 0.16))
 
 
 def build_metric_ios():
-    phone("met_ios", 0.92, 1.78, 0.20, body="primaryDeep", screen="clay",
-          radius=0.18, location=(0, 0, 0.90), rotation=(78, 0, -10))
+    """Plump sculpted 3D matte clay Apple silhouette in Warm Espresso with Honey Gold leaf."""
+    # Exact Apple body cubic Bezier loop from brand_icons.dart (24x24 viewBox)
+    apple_body_segs = [
+        ((15.70, 10.42), (17.55, 9.33), (17.64, 9.27)),
+        ((16.59, 7.74), (14.96, 7.53), (14.39, 7.46)),
+        ((13.02, 7.32), (11.70, 8.27), (11.00, 8.27)),
+        ((10.30, 8.27), (9.23, 7.48), (8.08, 7.50)),
+        ((6.59, 7.52), (5.20, 8.37), (4.44, 9.70)),
+        ((2.87, 12.42), (4.04, 16.44), (5.55, 18.63)),
+        ((6.30, 19.71), (7.18, 20.92), (8.34, 20.87)),
+        ((9.47, 20.82), (9.90, 20.15), (11.26, 20.15)),
+        ((12.61, 20.15), (13.00, 20.87), (14.18, 20.85)),
+        ((15.39, 20.83), (16.16, 19.75), (16.89, 18.67)),
+        ((17.76, 17.41), (18.11, 16.18), (18.13, 16.12)),
+        ((18.10, 16.10), (15.75, 15.20), (15.72, 12.66)),
+    ]
+    apple_leaf_segs = [
+        ((14.10, 5.32), (14.52, 4.28), (14.40, 3.22)),
+        ((13.50, 3.26), (12.39, 3.82), (11.75, 4.56)),
+        ((11.18, 5.21), (10.68, 6.28), (10.82, 7.31)),
+        ((11.82, 7.39), (12.85, 6.82), (13.48, 6.08)),
+    ]
+    bezier_clay_shape(
+        "ios_apple_body", (15.72, 12.66), apple_body_segs,
+        viewbox_center=(11.0, 12.2), scale=0.112,
+        extrude=0.07, bevel_depth=0.17, token="ink", roughness=0.40,
+    )
+    bezier_clay_shape(
+        "ios_apple_leaf", (13.48, 6.08), apple_leaf_segs,
+        viewbox_center=(11.0, 12.2), scale=0.112,
+        extrude=0.04, bevel_depth=0.09, token="primary",
+        location=(0.0, 0.10, 0.0), roughness=0.45,
+    )
 
 
 def build_metric_android():
-    phone("met_and", 0.92, 1.78, 0.20, body="primary", screen="mint",
-          radius=0.24, camera_dot=True, location=(0, 0, 0.90), rotation=(78, 0, 10))
+    """Plump sculpted 3D matte clay Android head dome in Olive Sage with recessed Warm Pearl eyes."""
+    # High-res UV sphere sliced cleanly into a wide semi-dome with softly rounded lower edge
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=64, v_segments=32, radius=0.92)
+    # Ellipsoid proportions matching the plump cute Android dome silhouette
+    bmesh.ops.scale(bm, vec=(1.10, 0.94, 0.82), verts=bm.verts[:])
+    # Bisect cleanly along y = 0.0 (keep top dome y >= 0)
+    geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+    res = bmesh.ops.bisect_plane(
+        bm, geom=geom, plane_co=(0.0, 0.0, 0.0), plane_no=(0.0, 1.0, 0.0),
+        clear_inner=True, clear_outer=False,
+    )
+    cut_edges = [g for g in res["geom_cut"] if isinstance(g, bmesh.types.BMEdge)]
+    if cut_edges:
+        bmesh.ops.contextual_create(bm, geom=cut_edges)
+    # Shift dome down slightly so dome + antennae center nicely around origin
+    bmesh.ops.translate(bm, vec=(0.0, -0.36, 0.0), verts=bm.verts[:])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+
+    dome = new_mesh_object("and_dome", bm)
+    finish(dome, "sage", bevel_frac=0.09, bevel=True, segments=6, angle=40.0, roughness=0.46)
+
+    # Cut clean recessed eye sockets flush into the lower-front face of the dome
+    eye_y = -0.02
+    eye_x = 0.42
+    # On ellipsoid (rx=1.012, ry=0.865, rz=0.754) centered at y=-0.36:
+    # at x=0.42, dy=0.34 -> z_surface = 0.754 * sqrt(1 - (0.42/1.012)^2 - (0.34/0.865)^2) ≈ 0.618
+    for side, sx in (("l", -eye_x), ("r", eye_x)):
+        cutter = sphere(f"and_socket_{side}", 0.132, "sage", location=(sx, eye_y, 0.65), segments=32)
+        boolean_cut(dome, cutter)
+        # Warm Pearl clay eye nestled inside the recessed socket (flush, not bulging out)
+        sphere(f"and_eye_{side}", 0.118, "clay", location=(sx, eye_y, 0.565), segments=32)
+
+    # Two plump tilted Olive Sage clay antennae
+    capsule_rod("and_ant_l", 0.068, 0.44, "sage", location=(-0.45, 0.60, 0.0), rotation=(0, 0, 29), roughness=0.46)
+    capsule_rod("and_ant_r", 0.068, 0.44, "sage", location=(0.45, 0.60, 0.0), rotation=(0, 0, -29), roughness=0.46)
 
 
 def build_empty_qr_links():
@@ -809,7 +1203,7 @@ def build_empty_qr_links():
 
 
 def build_verify_envelope():
-    """Chunky cream clay envelope with forest-green inner flap and gold wax seal."""
+    """Chunky cream clay envelope with warm flap and gold wax seal."""
     slab("env_body", 1.80, 1.24, 0.26, "clay", radius=0.22)
     # V-flap ridges
     box("env_flap_l", (1.02, 0.14, 0.12), "clayDeep", location=(-0.38, 0.14, 0.16), rotation=(0, 0, -34))
@@ -820,10 +1214,8 @@ def build_verify_envelope():
 
 
 def build_icon_studio():
-    slab("ico_st_base", 1.5, 1.5, 0.24, "primary", radius=0.32)
-    sphere("ico_st_1", 0.24, "gold", location=(-0.30, 0.28, 0.24), scale=(1, 1, 0.7))
-    sphere("ico_st_2", 0.24, "coral", location=(0.32, 0.22, 0.24), scale=(1, 1, 0.7))
-    sphere("ico_st_3", 0.24, "clay", location=(-0.10, -0.32, 0.24), scale=(1, 1, 0.7))
+    """QR Code viewfinder clay tile for Instant Sandbox & Branded QR Studio."""
+    _build_qr_viewfinder_badge("ist")
 
 
 def build_icon_link():
@@ -908,17 +1300,17 @@ def render_asset(name, build_fn, size, camera="iso", fill=0.82, rx=None, rz=None
 ASSETS = [
     ("kursorqr_logo_3d", build_logo, (256, 256), "iso", {"rx": 0, "rz": 0, "fill": 0.94}),
     ("hero_qr_scene", build_hero_qr_scene, (720, 560), "persp", {"fill": 0.86, "rx": 64, "rz": 8, "roll": -2.5, "light_distance": 6.5}),
-    ("feature_routing", build_feature_routing, (56, 56), "iso", {"rx": 58, "rz": 18, "fill": 0.84}),
-    ("feature_studio", build_feature_studio, (56, 56), "iso", {"rx": 36, "rz": 22, "fill": 0.86}),
-    ("feature_gdpr", build_feature_gdpr, (56, 56), "iso", {"rx": 24, "rz": -14, "fill": 0.86}),
-    ("metric_links", build_metric_links, (40, 40), "iso", {"rx": 34, "rz": 18, "fill": 0.86}),
-    ("metric_scans", build_metric_scans, (40, 40), "iso", {"rx": 32, "rz": 20, "fill": 0.86}),
-    ("metric_ios", build_metric_ios, (40, 40), "iso", {"rx": 60, "rz": 22, "fill": 0.84}),
-    ("metric_android", build_metric_android, (40, 40), "iso", {"rx": 60, "rz": -20, "fill": 0.84}),
+    ("feature_routing", build_feature_routing, (140, 140), "iso", {"rx": 4, "rz": 0, "fill": 0.88}),
+    ("feature_studio", build_feature_studio, (140, 140), "iso", {"rx": 4, "rz": 0, "fill": 0.88}),
+    ("feature_gdpr", build_feature_gdpr, (128, 128), "iso", {"rx": 24, "rz": -14, "fill": 0.86}),
+    ("metric_links", build_metric_links, (128, 128), "iso", {"rx": 10, "rz": 0, "fill": 0.88}),
+    ("metric_scans", build_metric_scans, (128, 128), "iso", {"rx": 4, "rz": 0, "fill": 0.90}),
+    ("metric_ios", build_metric_ios, (128, 128), "iso", {"rx": 4, "rz": 0, "fill": 0.86}),
+    ("metric_android", build_metric_android, (128, 128), "iso", {"rx": -4, "rz": 0, "fill": 0.88}),
     ("empty_qr_links", build_empty_qr_links, (200, 200), "iso", {"rx": 38, "rz": 18, "fill": 0.86}),
     ("verify_envelope", build_verify_envelope, (88, 88), "iso", {"rx": 32, "rz": -14, "fill": 0.86}),
-    ("icon_studio", build_icon_studio, (40, 40), "iso", {"rx": 34, "rz": 20, "fill": 0.86}),
-    ("icon_link", build_icon_link, (40, 40), "iso", {"rx": 34, "rz": 18, "fill": 0.86}),
+    ("icon_studio", build_icon_studio, (128, 128), "iso", {"rx": 4, "rz": 0, "fill": 0.88}),
+    ("icon_link", build_icon_link, (128, 128), "iso", {"rx": 10, "rz": 0, "fill": 0.88}),
     ("icon_account", build_icon_account, (40, 40), "iso", {"rx": 26, "rz": -14, "fill": 0.86}),
     ("icon_shield", build_icon_shield, (40, 40), "iso", {"rx": 24, "rz": -14, "fill": 0.86}),
     ("toast_check", build_toast_check, (28, 28), "iso", {"rx": 20, "rz": 0, "fill": 0.82}),
