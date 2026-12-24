@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
-import '../../core/motion/clay_motion.dart';
 import 'clay_decoration.dart';
 
 /// Muted uppercase section / field label.
@@ -36,8 +35,9 @@ class ClayLabel extends StatelessWidget {
   }
 }
 
-/// Sunken clay well text input with spring-animated focus depth, muted caps
-/// label, optional prefix/suffix, helper text, and inline error messaging.
+/// Sunken clay well text input with crisp instant focus color feedback,
+/// explicit muted disabled colors (zero `Opacity` saveLayers), and static
+/// blur-free `ClayDecoration.well`.
 class ClayField extends StatefulWidget {
   const ClayField({
     super.key,
@@ -103,19 +103,18 @@ class ClayField extends StatefulWidget {
   State<ClayField> createState() => _ClayFieldState();
 }
 
-class _ClayFieldState extends State<ClayField>
-    with SingleTickerProviderStateMixin {
+class _ClayFieldState extends State<ClayField> {
   late FocusNode _focus;
-  late final AnimationController _focusAnim;
   bool _ownsFocus = false;
+  bool _focused = false;
 
   @override
   void initState() {
     super.initState();
     _focus = widget.focusNode ?? FocusNode();
     _ownsFocus = widget.focusNode == null;
+    _focused = _focus.hasFocus;
     _focus.addListener(_onFocus);
-    _focusAnim = AnimationController.unbounded(vsync: this, value: 0);
   }
 
   @override
@@ -126,22 +125,20 @@ class _ClayFieldState extends State<ClayField>
       if (_ownsFocus) _focus.dispose();
       _focus = widget.focusNode ?? FocusNode();
       _ownsFocus = widget.focusNode == null;
+      _focused = _focus.hasFocus;
       _focus.addListener(_onFocus);
     }
   }
 
   void _onFocus() {
-    _focusAnim.springTo(
-      _focus.hasFocus ? 1 : 0,
-      spring: ClayMotion.of(context).snappy,
-    );
+    if (_focused == _focus.hasFocus) return;
+    setState(() => _focused = _focus.hasFocus);
   }
 
   @override
   void dispose() {
     _focus.removeListener(_onFocus);
     if (_ownsFocus) _focus.dispose();
-    _focusAnim.dispose();
     super.dispose();
   }
 
@@ -149,7 +146,7 @@ class _ClayFieldState extends State<ClayField>
   Widget build(BuildContext context) {
     final hasError =
         widget.errorText != null && widget.errorText!.trim().isNotEmpty;
-    final textStyle = (widget.style ??
+    final baseStyle = (widget.style ??
             const TextStyle(
               color: AppColors.textPrimary,
               fontSize: AppDimensions.fontMd,
@@ -157,6 +154,21 @@ class _ClayFieldState extends State<ClayField>
               height: 1.35,
             ))
         .copyWith(fontFamily: widget.monospace ? 'monospace' : null);
+    final textStyle = widget.enabled
+        ? baseStyle
+        : baseStyle.copyWith(color: AppColors.textMuted);
+
+    final wellColor = !widget.enabled
+        ? Color.lerp(AppColors.clayDeep, AppColors.sand, 0.35)!
+        : hasError
+            ? AppColors.coralSoft
+            : AppColors.clayDeep;
+
+    final labelColor = hasError
+        ? AppColors.coralDeep
+        : (_focused && widget.enabled
+            ? AppColors.primary
+            : AppColors.textMuted);
 
     final field = TextField(
       controller: widget.controller,
@@ -204,66 +216,53 @@ class _ClayFieldState extends State<ClayField>
       ),
     );
 
-    return AnimatedBuilder(
-      animation: _focusAnim,
-      child: field,
-      builder: (context, child) {
-        final f = _focusAnim.value.clamp(0.0, 1.0);
-        final wellColor = hasError ? AppColors.coralSoft : AppColors.clayDeep;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (widget.label != null)
-              Transform.translate(
-                offset: Offset(0, -2 * f),
-                child: ClayLabel(
-                  widget.label!,
-                  color: hasError
-                      ? AppColors.coralDeep
-                      : Color.lerp(AppColors.textMuted, AppColors.primary, f)!,
-                  padding: const EdgeInsets.only(left: 4, bottom: 6),
+    return RepaintBoundary(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (widget.label != null)
+            ClayLabel(
+              widget.label!,
+              color: labelColor,
+              padding: const EdgeInsets.only(left: 4, bottom: 6),
+            ),
+          Container(
+            decoration: ClayDecoration.well(
+              color: wellColor,
+              radius: widget.radius,
+              depth: 5,
+              shadeOpacity: widget.enabled ? 0.14 : 0.08,
+              highlightOpacity: widget.enabled ? 0.8 : 0.45,
+            ),
+            child: field,
+          ),
+          if (hasError)
+            Padding(
+              padding: const EdgeInsets.only(left: 6, top: 6),
+              child: Text(
+                widget.errorText!,
+                style: const TextStyle(
+                  color: AppColors.coralDeep,
+                  fontSize: AppDimensions.fontSm,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-            Opacity(
-              opacity: widget.enabled ? 1 : 0.62,
-              child: Container(
-                decoration: ClayDecoration.well(
-                  color: wellColor,
-                  radius: widget.radius,
-                  depth: 5 + 3 * f,
-                  shadeOpacity: 0.14 + 0.04 * f,
+            )
+          else if (widget.helperText != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 6, top: 6),
+              child: Text(
+                widget.helperText!,
+                style: const TextStyle(
+                  color: AppColors.textMuted,
+                  fontSize: AppDimensions.fontSm,
+                  fontWeight: FontWeight.w600,
                 ),
-                child: child,
               ),
             ),
-            if (hasError)
-              Padding(
-                padding: const EdgeInsets.only(left: 6, top: 6),
-                child: Text(
-                  widget.errorText!,
-                  style: const TextStyle(
-                    color: AppColors.coralDeep,
-                    fontSize: AppDimensions.fontSm,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              )
-            else if (widget.helperText != null)
-              Padding(
-                padding: const EdgeInsets.only(left: 6, top: 6),
-                child: Text(
-                  widget.helperText!,
-                  style: const TextStyle(
-                    color: AppColors.textMuted,
-                    fontSize: AppDimensions.fontSm,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-          ],
-        );
-      },
+        ],
+      ),
     );
   }
 }

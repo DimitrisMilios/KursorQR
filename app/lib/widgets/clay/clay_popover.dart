@@ -260,25 +260,28 @@ class ClayMenuRow<T> extends StatelessWidget {
       );
     }
 
-    final color = item.danger ? AppColors.coralDeep : AppColors.textPrimary;
-    return Opacity(
-      opacity: item.enabled ? 1 : 0.45,
+    final color = !item.enabled
+        ? AppColors.textMuted
+        : (item.danger ? AppColors.coralDeep : AppColors.textPrimary);
+    return RepaintBoundary(
       child: ClayPressable(
         onTap: item.enabled
             ? (onTap ?? () => Navigator.of(context).pop<T>(item.value))
             : null,
         enabled: item.enabled,
-        squash: 0.04,
         builder: (context, hover, press, _) {
-          final h = hover.clamp(0.0, 1.0);
+          final hovered = item.enabled && hover > 0.5;
+          final alpha = (hovered ? 0.55 : 0.0) + (item.selected ? 0.38 : 0.0);
           return Container(
             height: 40,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(
               borderRadius:
                   BorderRadius.circular(AppDimensions.radiusClaySm - 2),
-              color: (item.danger ? AppColors.coral : AppColors.mint)
-                  .withValues(alpha: 0.55 * h + (item.selected ? 0.38 : 0)),
+              color: alpha > 0
+                  ? (item.danger ? AppColors.coral : AppColors.mint)
+                      .withValues(alpha: alpha.clamp(0.0, 1.0))
+                  : Colors.transparent,
             ),
             child: Row(
               children: [
