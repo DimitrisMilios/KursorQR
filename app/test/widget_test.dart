@@ -27,7 +27,7 @@ void main() {
 
     await tester.pumpWidget(const MaterialApp(home: GdprPolicyDialog()));
 
-    expect(find.text('GDPR Privacy & Cookie Transparency'), findsOneWidget);
+    expect(find.text('Privacy & Cookies'), findsOneWidget);
     expect(find.textContaining('Zero advertising cookies'), findsOneWidget);
     expect(find.textContaining('Right to Erasure'), findsOneWidget);
   });

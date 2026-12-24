@@ -1,18 +1,17 @@
-import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
+import '../../core/motion/clay_motion.dart';
 import 'clay_decoration.dart';
 import 'clay_pressable.dart';
-import 'jelly_transform.dart';
 
 enum ClayButtonVariant { primary, gold, neutral, danger }
 
 enum ClayButtonSize { compact, regular, large }
 
-/// Tactile pill clay button. Press sinks, release wobbles with jelly physics.
+/// Tactile pill clay button using Fast Clay static decoration, GPU-only scale
+/// press feedback, explicit muted disabled colors, and [RepaintBoundary].
 class ClayButton extends StatelessWidget {
   const ClayButton({
     super.key,
@@ -25,7 +24,6 @@ class ClayButton extends StatelessWidget {
     this.expand = false,
     this.busy = false,
     this.busyLabel,
-    this.ripple = false,
     this.textColor,
   });
 
@@ -39,7 +37,6 @@ class ClayButton extends StatelessWidget {
     this.expand = false,
     this.busy = false,
     this.busyLabel,
-    this.ripple = false,
     this.textColor,
   }) : variant = ClayButtonVariant.primary;
 
@@ -53,7 +50,6 @@ class ClayButton extends StatelessWidget {
     this.expand = false,
     this.busy = false,
     this.busyLabel,
-    this.ripple = false,
     this.textColor,
   }) : variant = ClayButtonVariant.gold;
 
@@ -67,7 +63,6 @@ class ClayButton extends StatelessWidget {
     this.expand = false,
     this.busy = false,
     this.busyLabel,
-    this.ripple = false,
     this.textColor,
   }) : variant = ClayButtonVariant.neutral;
 
@@ -81,11 +76,10 @@ class ClayButton extends StatelessWidget {
     this.expand = false,
     this.busy = false,
     this.busyLabel,
-    this.ripple = false,
     this.textColor,
   }) : variant = ClayButtonVariant.danger;
 
-  /// Flat text button with subtle hover tint and gentle press squash.
+  /// Flat text button with subtle hover tint and crisp press feedback.
   static Widget text({
     Key? key,
     required String label,
@@ -117,7 +111,6 @@ class ClayButton extends StatelessWidget {
   final bool expand;
   final bool busy;
   final String? busyLabel;
-  final bool ripple;
   final Color? textColor;
 
   double get _height => switch (size) {
@@ -138,40 +131,48 @@ class ClayButton extends StatelessWidget {
         ClayButtonSize.large => const EdgeInsets.symmetric(horizontal: 26),
       };
 
-  ClayDecoration _decoration(double hover, double press, double rippleTime) {
-    final lift = ui.lerpDouble(14.0, 20.0, hover.clamp(0, 1))!;
+  ClayDecoration _decoration({required bool muted}) {
     final r = _height / 2;
+    if (muted) {
+      final base = switch (variant) {
+        ClayButtonVariant.primary => AppColors.primary,
+        ClayButtonVariant.gold => AppColors.gold,
+        ClayButtonVariant.danger => AppColors.coral,
+        ClayButtonVariant.neutral => AppColors.clay,
+      };
+      return ClayDecoration(
+        color: Color.lerp(base, AppColors.clayDeep, 0.58)!,
+        radius: r,
+        depth: 4,
+        lift: 6,
+        shadowOpacity: 0,
+        highlightOpacity: 0.35,
+        shadeOpacity: 0.22,
+      );
+    }
     return switch (variant) {
-      ClayButtonVariant.primary => ClayDecoration.primary(
-          radius: r,
-          lift: lift,
-          pressed: press,
-          rippleTime: rippleTime,
-        ),
-      ClayButtonVariant.gold => ClayDecoration.gold(
-          radius: r,
-          lift: lift,
-          pressed: press,
-          rippleTime: rippleTime,
-        ),
-      ClayButtonVariant.danger => ClayDecoration.danger(
-          radius: r,
-          lift: lift,
-          pressed: press,
-          rippleTime: rippleTime,
-        ),
+      ClayButtonVariant.primary => ClayDecoration.primary(radius: r, lift: 14),
+      ClayButtonVariant.gold => ClayDecoration.gold(radius: r, lift: 14),
+      ClayButtonVariant.danger => ClayDecoration.danger(radius: r, lift: 14),
       ClayButtonVariant.neutral => ClayDecoration(
           radius: r,
           depth: 5,
-          lift: lift,
-          pressed: press,
-          edgeOpacity: 0.12,
-          rippleTime: rippleTime,
+          lift: 14,
         ),
     };
   }
 
-  Color get _foreground {
+  Color _foreground({required bool muted}) {
+    if (muted) {
+      return switch (variant) {
+        ClayButtonVariant.primary ||
+        ClayButtonVariant.danger =>
+          Color.lerp(Colors.white, AppColors.sand, 0.18)!,
+        ClayButtonVariant.gold ||
+        ClayButtonVariant.neutral =>
+          AppColors.textMuted,
+      };
+    }
     if (textColor != null) return textColor!;
     return switch (variant) {
       ClayButtonVariant.primary => AppColors.textOnPrimary,
@@ -184,11 +185,13 @@ class ClayButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final enabled = onPressed != null && !busy;
-    final fg = _foreground;
+    final muted = !enabled && !busy;
+    final fg = _foreground(muted: muted);
     final iconSize = size == ClayButtonSize.compact ? 16.0 : 18.0;
+    final decoration = _decoration(muted: muted);
 
     final labelWidget = AnimatedSwitcher(
-      duration: const Duration(milliseconds: 180),
+      duration: ClayDurations.labelSwitch,
       child: Text(
         busy ? (busyLabel ?? label) : label,
         key: ValueKey(busy),
@@ -226,30 +229,28 @@ class ClayButton extends StatelessWidget {
       ],
     );
 
-    return Semantics(
-      button: true,
-      enabled: enabled,
-      label: busy ? (busyLabel ?? label) : label,
-      onTap: enabled ? onPressed : null,
-      excludeSemantics: true,
-      child: Opacity(
-        opacity: enabled || busy ? 1 : 0.55,
+    final surface = Container(
+      height: _height,
+      padding: _padding,
+      decoration: decoration,
+      child: row,
+    );
+
+    return RepaintBoundary(
+      child: Semantics(
+        button: true,
+        enabled: enabled,
+        label: busy ? (busyLabel ?? label) : label,
+        onTap: enabled ? onPressed : null,
+        excludeSemantics: true,
         child: ClayPressable(
           onTap: enabled ? onPressed : null,
           enabled: enabled,
-          surfaceRipple: ripple,
-          child: row,
+          child: surface,
           builder: (context, hover, press, child) {
-            final rippleTime = ripple ? JellyRipple.of(context) : -1.0;
-            return Transform.scale(
-              scale: 1 + 0.02 * hover.clamp(0, 1) - 0.04 * press.clamp(0, 1),
-              child: Container(
-                height: _height,
-                padding: _padding,
-                decoration: _decoration(hover, press.clamp(0, 1), rippleTime),
-                child: child,
-              ),
-            );
+            final scale =
+                1 + 0.018 * hover.clamp(0, 1) - 0.035 * press.clamp(0, 1);
+            return Transform.scale(scale: scale, child: child);
           },
         ),
       ),
@@ -281,59 +282,66 @@ class ClayTextButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final enabled = onPressed != null;
-    final base =
-        color ?? (danger ? AppColors.coralDeep : AppColors.textSecondary);
-    final fontSize =
-        size == ClayButtonSize.compact ? AppDimensions.fontSm : AppDimensions.fontMd;
+    final base = !enabled
+        ? (danger
+            ? Color.lerp(AppColors.coralDeep, AppColors.sand, 0.45)!
+            : AppColors.textMuted)
+        : (color ?? (danger ? AppColors.coralDeep : AppColors.textSecondary));
+    final fontSize = size == ClayButtonSize.compact
+        ? AppDimensions.fontSm
+        : AppDimensions.fontMd;
     final height = size == ClayButtonSize.compact ? 32.0 : 40.0;
-    return Semantics(
-      button: true,
-      enabled: enabled,
-      label: label,
-      onTap: enabled ? onPressed : null,
-      excludeSemantics: true,
-      child: Opacity(
-        opacity: enabled ? 1 : 0.5,
+
+    return RepaintBoundary(
+      child: Semantics(
+        button: true,
+        enabled: enabled,
+        label: label,
+        onTap: enabled ? onPressed : null,
+        excludeSemantics: true,
         child: ClayPressable(
           onTap: onPressed,
           enabled: enabled,
-          squash: 0.06,
           builder: (context, hover, press, _) {
-            final h = hover.clamp(0.0, 1.0);
-            final fg = Color.lerp(
-              base,
-              danger ? AppColors.coral : AppColors.primary,
-              h,
-            )!;
-            return Container(
-              height: height,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(height / 2),
-                color: (danger ? AppColors.coral : AppColors.mint)
-                    .withValues(alpha: 0.35 * h),
-              ),
-              child: Row(
-                mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (icon != null) ...[
-                    Icon(icon, size: 16, color: fg),
-                    const SizedBox(width: 6),
-                  ],
-                  Flexible(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: fg,
-                        fontSize: fontSize,
-                        fontWeight: FontWeight.w700,
+            final hovered = enabled && hover > 0.5;
+            final fg = hovered
+                ? (danger ? AppColors.coral : AppColors.primary)
+                : base;
+            final bg = hovered
+                ? (danger ? AppColors.coral : AppColors.mint)
+                    .withValues(alpha: 0.35)
+                : Colors.transparent;
+            return Transform.scale(
+              scale: 1 - 0.03 * press.clamp(0, 1),
+              child: Container(
+                height: height,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(height / 2),
+                  color: bg,
+                ),
+                child: Row(
+                  mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (icon != null) ...[
+                      Icon(icon, size: 16, color: fg),
+                      const SizedBox(width: 6),
+                    ],
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: fg,
+                          fontSize: fontSize,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             );
           },

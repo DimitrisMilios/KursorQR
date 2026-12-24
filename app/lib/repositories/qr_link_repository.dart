@@ -27,11 +27,43 @@ class QrLinkRepository {
   CollectionReference<Map<String, dynamic>> get _usersCol =>
       _firestore.collection(AppConfig.usersCollection);
 
+  /// Maps a Firestore [DocumentSnapshot] into a pure [QrLink] domain model.
+  static QrLink fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
+    return fromDocumentData(slug: doc.id, data: doc.data());
+  }
+
+  /// Maps raw Firestore document fields (including [Timestamp]s) into [QrLink].
+  static QrLink fromDocumentData({
+    required String slug,
+    required Map<String, dynamic>? data,
+  }) {
+    final map = data ?? const <String, dynamic>{};
+    final designRaw = map['design'];
+    final rawTitle = (map['title'] as String?)?.trim();
+    return QrLink(
+      slug: slug,
+      ownerId: (map['ownerId'] as String?) ?? '',
+      title: rawTitle != null && rawTitle.isNotEmpty ? rawTitle : slug,
+      webUrl: (map['webUrl'] as String?) ?? '',
+      iosUrl: (map['iosUrl'] as String?) ?? '',
+      androidUrl: (map['androidUrl'] as String?) ?? '',
+      isActive: (map['isActive'] as bool?) ?? true,
+      totalScans: (map['totalScans'] as num?)?.toInt() ?? 0,
+      iosScans: (map['iosScans'] as num?)?.toInt() ?? 0,
+      androidScans: (map['androidScans'] as num?)?.toInt() ?? 0,
+      design: designRaw is Map<String, dynamic>
+          ? QrDesignConfig.fromMap(designRaw)
+          : const QrDesignConfig(),
+      createdAt: (map['createdAt'] as Timestamp?)?.toDate(),
+      updatedAt: (map['updatedAt'] as Timestamp?)?.toDate(),
+    );
+  }
+
   /// Fetches all QR links belonging to [ownerId] via a single on-demand query.
   Future<List<QrLink>> fetchUserLinks(String ownerId) async {
     final snapshot =
         await _linksCol.where('ownerId', isEqualTo: ownerId).get();
-    final links = snapshot.docs.map(QrLink.fromDoc).toList()
+    final links = snapshot.docs.map(fromDoc).toList()
       ..sort((a, b) {
         final aTime = a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
         final bTime = b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
@@ -77,8 +109,8 @@ class QrLinkRepository {
 
     if (existingSlugs.length >= AppConfig.maxQrLinksPerAccount) {
       throw const QrQuotaException(
-        'Free account limit reached (${AppConfig.maxQrLinksPerAccount}/${AppConfig.maxQrLinksPerAccount} QR codes). '
-        'Delete an unused QR code to free a slot.',
+        'Free Quota reached (${AppConfig.maxQrLinksPerAccount}/${AppConfig.maxQrLinksPerAccount} QR Links). '
+        'Delete an unused QR Link first.',
       );
     }
 

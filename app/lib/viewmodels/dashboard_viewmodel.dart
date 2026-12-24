@@ -7,7 +7,7 @@ import '../models/qr_design_config.dart';
 import '../models/qr_link.dart';
 import '../repositories/qr_link_repository.dart';
 import '../services/clipboard_service.dart';
-import '../services/file_downloader.dart';
+import '../services/file_download_service.dart';
 
 /// MVVM ViewModel for the authenticated user's multi-tenant QR workspace.
 /// Optimized for Spark Plan scale: fetches via on-demand `get()` + manual
@@ -18,9 +18,11 @@ class DashboardViewModel extends ChangeNotifier {
     required this.ownerId,
     required this.ownerEmail,
     ClipboardService clipboardService = const ClipboardService(),
+    FileDownloadService fileDownloadService = const FileDownloadService(),
     DateTime Function()? clock,
   })  : _repository = repository,
         _clipboardService = clipboardService,
+        _fileDownloadService = fileDownloadService,
         _clock = clock ?? DateTime.now;
 
   /// Minimum interval between manual Firestore refresh calls to protect the
@@ -29,11 +31,15 @@ class DashboardViewModel extends ChangeNotifier {
 
   final QrLinkRepository _repository;
   final ClipboardService _clipboardService;
+  final FileDownloadService _fileDownloadService;
   final DateTime Function() _clock;
   final String ownerId;
   final String ownerEmail;
 
   List<QrLink> _links = const [];
+  List<QrLink>? _cachedFilteredLinks;
+  List<QrLink>? _cachedFilteredSource;
+  String? _cachedFilteredQuery;
   String _searchQuery = '';
   bool _isLoading = false;
   bool _hasLoadedOnce = false;
@@ -71,14 +77,25 @@ class DashboardViewModel extends ChangeNotifier {
 
   List<QrLink> get filteredLinks {
     final q = _searchQuery.trim().toLowerCase();
-    if (q.isEmpty) return _links;
-    return _links.where((link) {
-      return link.slug.toLowerCase().contains(q) ||
-          link.title.toLowerCase().contains(q) ||
-          link.webUrl.toLowerCase().contains(q) ||
-          link.iosUrl.toLowerCase().contains(q) ||
-          link.androidUrl.toLowerCase().contains(q);
-    }).toList();
+    final cached = _cachedFilteredLinks;
+    if (cached != null &&
+        identical(_cachedFilteredSource, _links) &&
+        _cachedFilteredQuery == q) {
+      return cached;
+    }
+    final result = q.isEmpty
+        ? _links
+        : _links.where((link) {
+            return link.slug.toLowerCase().contains(q) ||
+                link.title.toLowerCase().contains(q) ||
+                link.webUrl.toLowerCase().contains(q) ||
+                link.iosUrl.toLowerCase().contains(q) ||
+                link.androidUrl.toLowerCase().contains(q);
+          }).toList();
+    _cachedFilteredSource = _links;
+    _cachedFilteredQuery = q;
+    _cachedFilteredLinks = result;
+    return result;
   }
 
   void setSearchQuery(String query) {
@@ -117,7 +134,7 @@ class DashboardViewModel extends ChangeNotifier {
       _lastRefreshedAt = _clock();
       return true;
     } catch (e) {
-      _errorMessage = 'Could not load your QR links: $e';
+      _errorMessage = 'Could not load your QR Links: $e';
       return false;
     } finally {
       _isLoading = false;
@@ -171,7 +188,7 @@ class DashboardViewModel extends ChangeNotifier {
         iosUrl: iosUrl.trim(),
         androidUrl: androidUrl.trim(),
         isActive: isActive,
-        updatedAt: DateTime.now(),
+        updatedAt: _clock(),
       );
     }).toList();
     notifyListeners();
@@ -184,7 +201,7 @@ class DashboardViewModel extends ChangeNotifier {
     await _repository.saveDesign(slug: slug, design: design);
     _links = _links.map((link) {
       if (link.slug != slug) return link;
-      return link.copyWith(design: design, updatedAt: DateTime.now());
+      return link.copyWith(design: design, updatedAt: _clock());
     }).toList();
     notifyListeners();
   }
@@ -198,7 +215,7 @@ class DashboardViewModel extends ChangeNotifier {
   /// GDPR Art. 20 Right to Data Portability: exports all account QR data as JSON.
   void exportMyDataAsJson() {
     final payload = {
-      'exportedAt': DateTime.now().toUtc().toIso8601String(),
+      'exportedAt': _clock().toUtc().toIso8601String(),
       'platform': AppConfig.appName,
       'gdprNotice':
           'Contains only account-owned QR routing configs and anonymous aggregate scan counters. Zero scanner PII is ever collected.',
@@ -213,7 +230,7 @@ class DashboardViewModel extends ChangeNotifier {
 
     const encoder = JsonEncoder.withIndent('  ');
     final bytes = Uint8List.fromList(utf8.encode(encoder.convert(payload)));
-    downloadBytes(
+    _fileDownloadService.downloadBytes(
       bytes: bytes,
       fileName: 'kursorqr-gdpr-export.json',
       mimeType: 'application/json;charset=utf-8',

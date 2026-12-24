@@ -5,7 +5,7 @@ import '../../core/constants/app_dimensions.dart';
 import '../../widgets/clay/clay.dart';
 import '../../widgets/shared/clay_asset_icon.dart';
 
-/// Three staggered clay feature cards backed by 3D Blender clay icons.
+/// Three clay feature cards backed by 3D Blender clay icons.
 class LandingFeaturesSection extends StatelessWidget {
   const LandingFeaturesSection({super.key});
 
@@ -18,15 +18,15 @@ class LandingFeaturesSection extends StatelessWidget {
         title: 'Smart store routing',
         description:
             'One QR code detects iOS, Android, or desktop in memory and sends '
-            'scanners straight to the App Store, Google Play, or your site.',
+            'scanners straight to the iOS App Store, Google Play, or your Web fallback Destination.',
       ),
       _FeatureSpec(
         asset: 'assets/clay/feature_studio.png',
         fallbackIcon: Icons.palette_outlined,
         title: 'Gradients & local logos',
         description:
-            'Design codes with two-color linear gradients, 16 built-in vector '
-            'icons, or your own PNG logo — exported up to 2048 px locally.',
+            'Design QR Styles with two-color linear gradients, 16 Center Icons, '
+            'or your own Local Logo — exported up to 2048 px in your browser.',
       ),
       _FeatureSpec(
         asset: 'assets/clay/feature_gdpr.png',
@@ -41,11 +41,7 @@ class LandingFeaturesSection extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final cards = [
-          for (var i = 0; i < items.length; i++)
-            ClayStagger(
-              index: i,
-              child: _FeatureClayCard(spec: items[i]),
-            ),
+          for (final item in items) _FeatureClayCard(spec: item),
         ];
 
         if (constraints.maxWidth < 820) {
@@ -112,7 +108,6 @@ class _FeatureClayCard extends StatelessWidget {
               asset: spec.asset,
               fallbackIcon: spec.fallbackIcon,
               size: 46,
-              wobbleOnHover: true,
             ),
           ),
           const SizedBox(height: 18),

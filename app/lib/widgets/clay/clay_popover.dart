@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
@@ -54,7 +52,8 @@ class ClayMenuItem<T> {
   final bool divider;
 }
 
-/// Anchored bouncy clay popover menu. Replaces Material [PopupMenuButton] / `showMenu`.
+/// Anchored clay popover menu with fast compositor fade/scale transition.
+/// Replaces Material [PopupMenuButton] / `showMenu`.
 Future<T?> showClayMenu<T>({
   required BuildContext context,
   required List<ClayMenuItem<T>> items,
@@ -72,7 +71,7 @@ Future<T?> showClayMenu<T>({
       overlaySize: overlay.size,
       width: width,
       motion: motion,
-      builder: (context) => ClayMenuList<T>(items: items, motion: motion),
+      builder: (context) => ClayMenuList<T>(items: items),
     ),
   );
 }
@@ -102,12 +101,12 @@ class _ClayPopoverRoute<T> extends PopupRoute<T> {
   String? get barrierLabel => 'Dismiss';
 
   @override
-  Duration get transitionDuration => motion.enabled
-      ? const Duration(milliseconds: 400)
-      : const Duration(milliseconds: 120);
+  Duration get transitionDuration =>
+      motion.enabled ? ClayDurations.popover : Duration.zero;
 
   @override
-  Duration get reverseTransitionDuration => const Duration(milliseconds: 120);
+  Duration get reverseTransitionDuration =>
+      motion.enabled ? ClayDurations.popoverReverse : Duration.zero;
 
   @override
   Widget buildPage(
@@ -129,50 +128,37 @@ class _ClayPopoverRoute<T> extends PopupRoute<T> {
       flip ? 1 : -1,
     );
 
-    final curve = CurvedAnimation(
-      parent: animation,
-      curve: motion.enabled
-          ? ClaySpringCurve(
-              ClaySprings.bouncy,
-              settleDuration: const Duration(milliseconds: 400),
-            )
-          : Curves.easeOut,
-      reverseCurve: Curves.easeIn,
-    );
-
-    Widget child = Material(
-      type: MaterialType.transparency,
-      child: Container(
-        width: width,
-        constraints: BoxConstraints(maxHeight: overlaySize.height - margin * 2),
-        decoration: const ClayDecoration(
-          color: AppColors.clay,
-          radius: AppDimensions.radiusClay,
-          depth: 5,
-          lift: 16,
-          shadowOpacity: 0.24,
+    Widget child = RepaintBoundary(
+      child: Material(
+        type: MaterialType.transparency,
+        child: Container(
+          width: width,
+          constraints: BoxConstraints(maxHeight: overlaySize.height - margin * 2),
+          decoration: const ClayDecoration(
+            color: AppColors.clay,
+            radius: AppDimensions.radiusClay,
+            depth: 5,
+            lift: 16,
+            shadowOpacity: 0.24,
+          ),
+          padding: const EdgeInsets.all(8),
+          child: builder(context),
         ),
-        padding: const EdgeInsets.all(8),
-        child: builder(context),
       ),
     );
 
-    child = AnimatedBuilder(
-      animation: curve,
-      child: child,
-      builder: (context, child) {
-        final t = animation.status == AnimationStatus.reverse
-            ? animation.value
-            : curve.value;
-        final scale = animation.status == AnimationStatus.reverse
-            ? 0.95 + 0.05 * t
-            : 0.9 + 0.1 * t;
-        return Opacity(
-          opacity: animation.value.clamp(0.0, 1.0),
-          child: Transform.scale(scale: scale, alignment: alignment, child: child),
-        );
-      },
-    );
+    if (motion.enabled) {
+      final fade = animation.drive(CurveTween(curve: Curves.easeOut));
+      final scale = animation.drive(
+        Tween<double>(begin: 0.95, end: 1.0)
+            .chain(CurveTween(curve: Curves.easeOutCubic)),
+      );
+      child = ScaleTransition(
+        scale: scale,
+        alignment: alignment,
+        child: FadeTransition(opacity: fade, child: child),
+      );
+    }
 
     return Stack(
       children: [
@@ -193,11 +179,9 @@ class ClayMenuList<T> extends StatelessWidget {
   const ClayMenuList({
     super.key,
     required this.items,
-    required this.motion,
   });
 
   final List<ClayMenuItem<T>> items;
-  final ClayMotion motion;
 
   @override
   Widget build(BuildContext context) {
@@ -206,15 +190,10 @@ class ClayMenuList<T> extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (var i = 0; i < items.length; i++)
-            _StaggerIn(
-              delay: motion.enabled
-                  ? Duration(milliseconds: 22 * i)
-                  : Duration.zero,
-              child: items[i].divider
-                  ? const SizedBox(height: 8)
-                  : ClayMenuRow<T>(item: items[i]),
-            ),
+          for (final item in items)
+            item.divider
+                ? const SizedBox(height: 8)
+                : ClayMenuRow<T>(item: item),
         ],
       ),
     );
@@ -260,25 +239,28 @@ class ClayMenuRow<T> extends StatelessWidget {
       );
     }
 
-    final color = item.danger ? AppColors.coralDeep : AppColors.textPrimary;
-    return Opacity(
-      opacity: item.enabled ? 1 : 0.45,
+    final color = !item.enabled
+        ? AppColors.textMuted
+        : (item.danger ? AppColors.coralDeep : AppColors.textPrimary);
+    return RepaintBoundary(
       child: ClayPressable(
         onTap: item.enabled
             ? (onTap ?? () => Navigator.of(context).pop<T>(item.value))
             : null,
         enabled: item.enabled,
-        squash: 0.04,
         builder: (context, hover, press, _) {
-          final h = hover.clamp(0.0, 1.0);
+          final hovered = item.enabled && hover > 0.5;
+          final alpha = (hovered ? 0.55 : 0.0) + (item.selected ? 0.38 : 0.0);
           return Container(
             height: 40,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(
               borderRadius:
                   BorderRadius.circular(AppDimensions.radiusClaySm - 2),
-              color: (item.danger ? AppColors.coral : AppColors.mint)
-                  .withValues(alpha: 0.55 * h + (item.selected ? 0.38 : 0)),
+              color: alpha > 0
+                  ? (item.danger ? AppColors.coral : AppColors.mint)
+                      .withValues(alpha: alpha.clamp(0.0, 1.0))
+                  : Colors.transparent,
             ),
             child: Row(
               children: [
@@ -316,59 +298,3 @@ class ClayMenuRow<T> extends StatelessWidget {
   }
 }
 
-class _StaggerIn extends StatefulWidget {
-  const _StaggerIn({required this.child, required this.delay});
-
-  final Widget child;
-  final Duration delay;
-
-  @override
-  State<_StaggerIn> createState() => _StaggerInState();
-}
-
-class _StaggerInState extends State<_StaggerIn>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c;
-  Timer? _delayTimer;
-
-  @override
-  void initState() {
-    super.initState();
-    _c = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 220),
-    );
-    if (widget.delay == Duration.zero) {
-      _c.value = 1;
-    } else {
-      _delayTimer = Timer(widget.delay, () {
-        if (mounted) _c.forward();
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _delayTimer?.cancel();
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _c,
-      child: widget.child,
-      builder: (context, child) {
-        final t = Curves.easeOutCubic.transform(_c.value);
-        return Opacity(
-          opacity: t,
-          child: Transform.translate(
-            offset: Offset(0, 6 * (1 - t)),
-            child: child,
-          ),
-        );
-      },
-    );
-  }
-}

@@ -5,11 +5,11 @@ import 'package:pretty_qr_code/pretty_qr_code.dart';
 
 import '../core/app_config.dart';
 import '../models/qr_design_config.dart';
-import '../services/file_downloader.dart';
-import '../services/local_image_picker.dart';
+import '../services/file_download_service.dart';
+import '../services/local_image_picker_service.dart';
 import '../services/qr_render_service.dart';
 
-/// Curated linear gradient presets for one-click designer QR codes.
+/// Curated linear gradient presets for one-click QR Style selection.
 @immutable
 class QrGradientPreset {
   const QrGradientPreset({
@@ -21,17 +21,28 @@ class QrGradientPreset {
   final String label;
   final Color start;
   final Color end;
+
+  bool matches(QrDesignConfig design) =>
+      design.useGradient &&
+      design.fgColor.toARGB32() == start.toARGB32() &&
+      design.fgColorEnd.toARGB32() == end.toARGB32();
 }
 
-/// MVVM ViewModel for the Branded QR Studio (used both on the Landing Sandbox
-/// and inside the per-link QR Studio dialog).
+/// MVVM ViewModel for QR Studio (used both in Instant QR Studio and inside
+/// the per-link QR Studio dialog).
 class QrStudioViewModel extends ChangeNotifier {
   QrStudioViewModel({
     required QrRenderService renderService,
     required String data,
     QrDesignConfig initialDesign = const QrDesignConfig(),
     this.slugForFilename = 'instant',
+    this.defaultFallbackData = '',
+    FileDownloadService fileDownloadService = const FileDownloadService(),
+    LocalImagePickerService localImagePickerService =
+        const LocalImagePickerService(),
   })  : _renderService = renderService,
+        _fileDownloadService = fileDownloadService,
+        _localImagePickerService = localImagePickerService,
         _data = data,
         _design = initialDesign {
     _refreshIconBadge();
@@ -80,7 +91,10 @@ class QrStudioViewModel extends ChangeNotifier {
   ];
 
   final QrRenderService _renderService;
+  final FileDownloadService _fileDownloadService;
+  final LocalImagePickerService _localImagePickerService;
   final String slugForFilename;
+  final String defaultFallbackData;
 
   String _data;
   QrDesignConfig _design;
@@ -92,8 +106,18 @@ class QrStudioViewModel extends ChangeNotifier {
   bool _isSavingDesign = false;
   String? _statusError;
   int _iconRenderEpoch = 0;
+  bool _disposed = false;
+
+  PrettyQrDecoration? _cachedDecoration;
+  QrDesignConfig? _cachedDecorationDesign;
+  Uint8List? _cachedDecorationBytes;
 
   String get data => _data;
+  String get previewData {
+    final trimmed = _data.trim();
+    return trimmed.isEmpty ? defaultFallbackData : trimmed;
+  }
+
   QrDesignConfig get design => _design;
   int get exportSize => _exportSize;
   Uint8List? get customLogoBytes => _customLogoBytes;
@@ -107,21 +131,47 @@ class QrStudioViewModel extends ChangeNotifier {
   int get effectiveErrorLevel =>
       hasAnyCenterLogo ? QrErrorCorrectLevel.H : _design.errorLevel;
 
-  PrettyQrDecoration get currentDecoration => _renderService.buildDecoration(
-        design: _design,
-        centerImageBytes: _customLogoBytes ?? _renderedIconBytes,
-      );
+  PrettyQrDecoration get currentDecoration {
+    final centerBytes = _customLogoBytes ?? _renderedIconBytes;
+    final cached = _cachedDecoration;
+    if (cached != null &&
+        _cachedDecorationDesign == _design &&
+        identical(_cachedDecorationBytes, centerBytes)) {
+      return cached;
+    }
+    final next = _renderService.buildDecoration(
+      design: _design,
+      centerImageBytes: centerBytes,
+      forPreview: true,
+    );
+    _cachedDecoration = next;
+    _cachedDecorationDesign = _design;
+    _cachedDecorationBytes = centerBytes;
+    return next;
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  void _safeNotifyListeners() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
 
   void updateData(String nextData) {
     if (_data == nextData) return;
     _data = nextData;
-    notifyListeners();
+    _safeNotifyListeners();
   }
 
   void setUseGradient(bool enabled) {
     if (_design.useGradient == enabled) return;
     _design = _design.copyWith(useGradient: enabled);
-    notifyListeners();
+    _safeNotifyListeners();
     _refreshIconBadge();
   }
 
@@ -131,57 +181,70 @@ class QrStudioViewModel extends ChangeNotifier {
       fgColor: preset.start,
       fgColorEnd: preset.end,
     );
-    notifyListeners();
+    _safeNotifyListeners();
+    _refreshIconBadge();
+  }
+
+  /// Atomically switches to solid foreground fill with [color] in one update.
+  void selectSolidColor(Color color) {
+    if (!_design.useGradient && _design.fgColor.toARGB32() == color.toARGB32()) {
+      return;
+    }
+    _design = _design.copyWith(
+      useGradient: false,
+      fgColor: color,
+    );
+    _safeNotifyListeners();
     _refreshIconBadge();
   }
 
   void setFgColor(Color color) {
     if (_design.fgColor.toARGB32() == color.toARGB32()) return;
     _design = _design.copyWith(fgColor: color);
-    notifyListeners();
+    _safeNotifyListeners();
     _refreshIconBadge();
   }
 
   void setFgColorEnd(Color color) {
     if (_design.fgColorEnd.toARGB32() == color.toARGB32()) return;
     _design = _design.copyWith(fgColorEnd: color);
-    notifyListeners();
+    _safeNotifyListeners();
     _refreshIconBadge();
   }
 
   void setGradientDirection(QrGradientDirection direction) {
     if (_design.gradientDirection == direction) return;
     _design = _design.copyWith(gradientDirection: direction);
-    notifyListeners();
+    _safeNotifyListeners();
     _refreshIconBadge();
   }
 
   void setBgColor(Color color) {
     if (_design.bgColor.toARGB32() == color.toARGB32()) return;
     _design = _design.copyWith(bgColor: color);
-    notifyListeners();
+    _safeNotifyListeners();
     _refreshIconBadge();
   }
 
   void setStyle(QrModuleStyle style) {
     if (_design.style == style) return;
     _design = _design.copyWith(style: style);
-    notifyListeners();
+    _safeNotifyListeners();
   }
 
   void setErrorLevel(int level) {
     if (_design.errorLevel == level) return;
     _design = _design.copyWith(errorLevel: level);
-    notifyListeners();
+    _safeNotifyListeners();
   }
 
   void setExportSize(int sizePx) {
     if (_exportSize == sizePx) return;
     _exportSize = sizePx;
-    notifyListeners();
+    _safeNotifyListeners();
   }
 
-  /// Selects a built-in center icon (or empty string to clear). Clears custom logo.
+  /// Selects a built-in Center Icon (or empty string to clear). Clears Local Logo.
   void selectBuiltInIcon(String iconId) {
     _customLogoBytes = null;
     _customLogoName = null;
@@ -190,38 +253,39 @@ class QrStudioViewModel extends ChangeNotifier {
       iconId: iconId,
       errorLevel: iconId.isNotEmpty ? QrErrorCorrectLevel.H : _design.errorLevel,
     );
-    notifyListeners();
+    _safeNotifyListeners();
     _refreshIconBadge();
   }
 
   void clearCenterImage() {
+    _iconRenderEpoch++;
     _customLogoBytes = null;
     _customLogoName = null;
     _renderedIconBytes = null;
     _statusError = null;
     _design = _design.copyWith(iconId: '');
-    notifyListeners();
+    _safeNotifyListeners();
   }
 
-  /// Picks a local PNG/JPG/WebP logo strictly in browser memory (never uploaded).
+  /// Picks a Local Logo PNG/JPG/WebP strictly in browser memory (never uploaded).
   Future<void> pickCustomLogo() async {
     _statusError = null;
-    notifyListeners();
+    _safeNotifyListeners();
     try {
-      final picked = await pickLocalLogoImage(
+      final picked = await _localImagePickerService.pickLocalLogoImage(
         maxBytes: AppConfig.maxLocalLogoBytes,
       );
-      if (picked == null) return;
+      if (picked == null || _disposed) return;
       _customLogoBytes = picked.bytes;
       _customLogoName = picked.fileName;
       _design = _design.copyWith(
         iconId: '',
         errorLevel: QrErrorCorrectLevel.H,
       );
-      notifyListeners();
+      _safeNotifyListeners();
     } catch (e) {
       _statusError = e.toString();
-      notifyListeners();
+      _safeNotifyListeners();
     }
   }
 
@@ -229,13 +293,13 @@ class QrStudioViewModel extends ChangeNotifier {
     final targetData = _data.trim();
     if (targetData.isEmpty) {
       _statusError = 'Enter a destination URL first.';
-      notifyListeners();
+      _safeNotifyListeners();
       return null;
     }
 
     _isExporting = true;
     _statusError = null;
-    notifyListeners();
+    _safeNotifyListeners();
 
     try {
       final bytes = await _renderService.exportPngBytes(
@@ -245,7 +309,7 @@ class QrStudioViewModel extends ChangeNotifier {
         customLogoBytes: _customLogoBytes,
       );
       final fileName = 'kursorqr-$slugForFilename-${_exportSize}px.png';
-      downloadBytes(
+      _fileDownloadService.downloadBytes(
         bytes: bytes,
         fileName: fileName,
         mimeType: 'image/png',
@@ -256,23 +320,23 @@ class QrStudioViewModel extends ChangeNotifier {
       return null;
     } finally {
       _isExporting = false;
-      notifyListeners();
+      _safeNotifyListeners();
     }
   }
 
   Future<bool> runSaveDesign(Future<void> Function(QrDesignConfig) onSave) async {
     _isSavingDesign = true;
     _statusError = null;
-    notifyListeners();
+    _safeNotifyListeners();
     try {
       await onSave(_design);
       return true;
     } catch (e) {
-      _statusError = 'Failed to save style: $e';
+      _statusError = 'Failed to save QR Style: $e';
       return false;
     } finally {
       _isSavingDesign = false;
-      notifyListeners();
+      _safeNotifyListeners();
     }
   }
 
@@ -280,7 +344,7 @@ class QrStudioViewModel extends ChangeNotifier {
     if (_design.iconId.isEmpty) {
       if (_renderedIconBytes != null) {
         _renderedIconBytes = null;
-        notifyListeners();
+        _safeNotifyListeners();
       }
       return;
     }
@@ -288,9 +352,9 @@ class QrStudioViewModel extends ChangeNotifier {
     final epoch = ++_iconRenderEpoch;
     try {
       final bytes = await _renderService.renderBuiltInIconBadge(_design);
-      if (epoch == _iconRenderEpoch) {
+      if (!_disposed && epoch == _iconRenderEpoch) {
         _renderedIconBytes = bytes;
-        notifyListeners();
+        _safeNotifyListeners();
       }
     } catch (_) {
       // Ignore off-screen test environment rendering errors gracefully.

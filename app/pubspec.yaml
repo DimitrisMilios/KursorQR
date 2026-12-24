@@ -1,7 +1,7 @@
 name: kursorqr
 description: "KursorQR — Free, open-source, 100% GDPR-compliant dynamic QR code & smart app store redirection platform."
 publish_to: 'none'
-version: 1.0.1+2
+version: 1.2.0+5
 environment:
   sdk: ^3.6.0
 
@@ -17,10 +17,8 @@ dependencies:
   # Customizable QR code rendering & high-res PNG export
   pretty_qr_code: ^3.3.0
 
-  # Claymorphism typography, MVVM state binding, and declarative motion
-  google_fonts: ^6.2.1
+  # MVVM state binding
   provider: ^6.1.2
-  flutter_animate: ^4.5.0
 
   # Modern WASM-safe browser interop for one-click PNG download on Flutter Web
   web: ^1.1.0
@@ -34,3 +32,16 @@ flutter:
   uses-material-design: true
   assets:
     - assets/clay/
+  fonts:
+    - family: Nunito
+      fonts:
+        - asset: assets/fonts/Nunito-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Nunito-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Nunito-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Nunito-ExtraBold.ttf
+          weight: 800
+        - asset: assets/fonts/Nunito-Black.ttf
+          weight: 900

@@ -4,9 +4,9 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:pretty_qr_code/pretty_qr_code.dart';
 
+import '../core/icons/brand_icon_painter.dart';
 import '../core/qr_icon_catalog.dart';
 import '../models/qr_design_config.dart';
-import '../widgets/shared/brand_icons.dart';
 
 /// Stateless/cached rendering service for PrettyQR linear gradients, built-in
 /// vector center icons, local custom logo badges, and high-res PNG exports.
@@ -128,10 +128,13 @@ class QrRenderService {
   }
 
   /// Builds a [PrettyQrDecoration] using [design] plus optional center image bytes
-  /// (either a rendered built-in icon badge or a locally picked custom logo).
+  /// (either a rendered built-in Center Icon badge or a Local Logo).
+  /// When [forPreview] is true, center images are decoded through a bounded
+  /// 256 px [ResizeImage] to avoid GPU memory spikes from large local logos.
   PrettyQrDecoration buildDecoration({
     required QrDesignConfig design,
     Uint8List? centerImageBytes,
+    bool forPreview = false,
   }) {
     final fg = buildForegroundColor(design);
     final PrettyQrShape shape = switch (design.style) {
@@ -142,8 +145,12 @@ class QrRenderService {
 
     PrettyQrDecorationImage? centerImage;
     if (centerImageBytes != null && centerImageBytes.isNotEmpty) {
+      final rawImage = MemoryImage(centerImageBytes);
+      final ImageProvider provider = forPreview
+          ? ResizeImage(rawImage, width: 256, allowUpscaling: false)
+          : rawImage;
       centerImage = PrettyQrDecorationImage(
-        image: MemoryImage(centerImageBytes),
+        image: provider,
         scale: 0.22,
         padding: const EdgeInsets.all(6),
         position: PrettyQrDecorationImagePosition.embedded,

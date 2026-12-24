@@ -1,37 +1,68 @@
 import 'package:flutter/material.dart';
 import 'package:pretty_qr_code/pretty_qr_code.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
-import '../../core/qr_icon_catalog.dart';
 import '../../models/qr_design_config.dart';
 import '../../models/qr_link.dart';
+import '../../services/file_download_service.dart';
+import '../../services/local_image_picker_service.dart';
 import '../../services/qr_render_service.dart';
 import '../../viewmodels/qr_studio_viewmodel.dart';
 import '../../widgets/clay/clay.dart';
 import '../../widgets/shared/clay_asset_icon.dart';
+import '../qr_studio/qr_center_icon_picker.dart';
+import '../qr_studio/qr_color_knob_row.dart';
+import '../qr_studio/qr_module_style_selector.dart';
+import '../qr_studio/qr_preview_stage.dart';
 
-/// Claymorphism Branded QR Studio dialog featuring solid & linear gradients,
-/// 16 built-in vector center icons, local browser-only PNG/JPG logo upload,
-/// design persistence, and 512/1024/2048 px PNG download.
-class QrStudioDialog extends StatefulWidget {
+/// Claymorphism QR Studio dialog featuring solid & linear gradients,
+/// 16 built-in vector Center Icons, local browser-only PNG/JPG Local Logo
+/// selection, QR Style persistence, and 512/1024/2048 px PNG download.
+class QrStudioDialog extends StatelessWidget {
   const QrStudioDialog({
     super.key,
     required this.link,
-    required this.renderService,
     required this.onSaveDesign,
   });
 
   final QrLink link;
-  final QrRenderService renderService;
   final Future<void> Function(QrDesignConfig design) onSaveDesign;
 
   @override
-  State<QrStudioDialog> createState() => _QrStudioDialogState();
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider<QrStudioViewModel>(
+      create: (ctx) => QrStudioViewModel(
+        renderService: ctx.read<QrRenderService>(),
+        data: link.redirectUrl,
+        initialDesign: link.design,
+        slugForFilename: link.slug,
+        fileDownloadService: ctx.read<FileDownloadService>(),
+        localImagePickerService: ctx.read<LocalImagePickerService>(),
+      ),
+      child: _QrStudioDialogBody(
+        link: link,
+        onSaveDesign: onSaveDesign,
+      ),
+    );
+  }
 }
 
-class _QrStudioDialogState extends State<QrStudioDialog> {
-  late final QrStudioViewModel _vm;
+class _QrStudioDialogBody extends StatefulWidget {
+  const _QrStudioDialogBody({
+    required this.link,
+    required this.onSaveDesign,
+  });
+
+  final QrLink link;
+  final Future<void> Function(QrDesignConfig design) onSaveDesign;
+
+  @override
+  State<_QrStudioDialogBody> createState() => _QrStudioDialogBodyState();
+}
+
+class _QrStudioDialogBodyState extends State<_QrStudioDialogBody> {
   late final TextEditingController _fgHexController;
   late final TextEditingController _fgEndHexController;
   late final TextEditingController _bgHexController;
@@ -39,240 +70,334 @@ class _QrStudioDialogState extends State<QrStudioDialog> {
   @override
   void initState() {
     super.initState();
-    _vm = QrStudioViewModel(
-      renderService: widget.renderService,
-      data: widget.link.redirectUrl,
-      initialDesign: widget.link.design,
-      slugForFilename: widget.link.slug,
-    );
+    final design = context.read<QrStudioViewModel>().design;
     _fgHexController =
-        TextEditingController(text: QrStudioViewModel.toHex(_vm.design.fgColor));
-    _fgEndHexController = TextEditingController(
-      text: QrStudioViewModel.toHex(_vm.design.fgColorEnd),
-    );
+        TextEditingController(text: QrStudioViewModel.toHex(design.fgColor));
+    _fgEndHexController =
+        TextEditingController(text: QrStudioViewModel.toHex(design.fgColorEnd));
     _bgHexController =
-        TextEditingController(text: QrStudioViewModel.toHex(_vm.design.bgColor));
+        TextEditingController(text: QrStudioViewModel.toHex(design.bgColor));
   }
 
   @override
   void dispose() {
-    _vm.dispose();
     _fgHexController.dispose();
     _fgEndHexController.dispose();
     _bgHexController.dispose();
     super.dispose();
   }
 
-  void _syncHexControllers() {
-    _fgHexController.text = QrStudioViewModel.toHex(_vm.design.fgColor);
-    _fgEndHexController.text = QrStudioViewModel.toHex(_vm.design.fgColorEnd);
-    _bgHexController.text = QrStudioViewModel.toHex(_vm.design.bgColor);
+  void _syncHexControllers(QrDesignConfig design) {
+    _fgHexController.text = QrStudioViewModel.toHex(design.fgColor);
+    _fgEndHexController.text = QrStudioViewModel.toHex(design.fgColorEnd);
+    _bgHexController.text = QrStudioViewModel.toHex(design.bgColor);
   }
 
   Future<void> _handleDownload() async {
-    final fileName = await _vm.downloadPng();
+    final vm = context.read<QrStudioViewModel>();
+    final fileName = await vm.downloadPng();
     if (fileName != null && mounted) {
       ClayToast.show(context, 'Downloaded $fileName');
-    } else if (_vm.statusError != null && mounted) {
-      ClayToast.show(context, _vm.statusError!, error: true);
+    } else if (vm.statusError != null && mounted) {
+      ClayToast.show(context, vm.statusError!, error: true);
     }
   }
 
   Future<void> _handleSaveDesign() async {
-    final saved = await _vm.runSaveDesign(widget.onSaveDesign);
+    final vm = context.read<QrStudioViewModel>();
+    final saved = await vm.runSaveDesign(widget.onSaveDesign);
     if (saved && mounted) {
-      ClayToast.show(context, 'Style saved.');
-    } else if (_vm.statusError != null && mounted) {
-      ClayToast.show(context, _vm.statusError!, error: true);
+      ClayToast.show(context, 'QR Style saved.');
+    } else if (vm.statusError != null && mounted) {
+      ClayToast.show(context, vm.statusError!, error: true);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: _vm,
-      builder: (context, _) {
-        final design = _vm.design;
-
-        return ClayDialog(
-          width: 880,
-          title: 'QR Studio · ${widget.link.title}',
-          subtitle: widget.link.redirectUrl,
-          subtitleMonospace: true,
-          headerIcon: const ClayAssetIcon(
-            asset: 'assets/clay/icon_studio.png',
-            fallbackIcon: Icons.qr_code_2_rounded,
-            size: 32,
+    return ClayDialog(
+      width: 880,
+      title: 'QR Studio · ${widget.link.title}',
+      subtitle: widget.link.redirectUrl,
+      subtitleMonospace: true,
+      headerIcon: const ClayAssetIcon(
+        asset: 'assets/clay/icon_studio.png',
+        fallbackIcon: Icons.qr_code_2_rounded,
+        size: 32,
+      ),
+      actions: [
+        ClayButton.text(
+          label: 'Close',
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        Selector<QrStudioViewModel, bool>(
+          selector: (_, vm) => vm.isSavingDesign,
+          builder: (context, isSaving, _) => ClayButton.neutral(
+            label: 'Save QR Style',
+            busyLabel: 'Saving...',
+            icon: Icons.save_outlined,
+            busy: isSaving,
+            onPressed: isSaving ? null : _handleSaveDesign,
           ),
-          actions: [
-            ClayButton.text(
-              label: 'Close',
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-            ClayButton.neutral(
-              label: 'Save style',
-              busyLabel: 'Saving...',
-              icon: Icons.save_outlined,
-              busy: _vm.isSavingDesign,
-              onPressed: _vm.isSavingDesign ? null : _handleSaveDesign,
-            ),
-            ClayButton.primary(
-              label: 'Download PNG (${_vm.exportSize} px)',
-              busyLabel: 'Rendering...',
-              icon: Icons.download_rounded,
-              busy: _vm.isExporting,
-              onPressed: _vm.isExporting ? null : _handleDownload,
-            ),
-          ],
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final previewColumn = SizedBox(
-                width: 292,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ClayWell(
-                      padding: const EdgeInsets.all(16),
-                      radius: AppDimensions.radiusClayLg,
-                      child: RepaintBoundary(
-                        child: Container(
-                          width: 260,
-                          height: 260,
-                          decoration: BoxDecoration(
-                            color: design.bgColor,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child: PrettyQrView.data(
-                            data: _vm.data,
-                            errorCorrectLevel: _vm.effectiveErrorLevel,
-                            decoration: _vm.currentDecoration,
-                          ),
-                        ),
-                      ),
-                    ),
-                    if (_vm.hasAnyCenterLogo) ...[
-                      const SizedBox(height: 12),
-                      ClayWell.mint(
-                        padding: const EdgeInsets.all(12),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Icon(
-                              Icons.verified_rounded,
-                              size: 16,
-                              color: AppColors.primaryDeep,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                _vm.hasCustomLogo
-                                    ? 'Custom logo (${_vm.customLogoName}) stays 100% local in your browser. Error correction locked to H (30%).'
-                                    : 'Center icon enabled — error correction auto-boosted to H (30%) for reliable scanning.',
-                                style: const TextStyle(
-                                  color: AppColors.primaryDeep,
-                                  fontSize: AppDimensions.fontSm,
-                                  fontWeight: FontWeight.w700,
-                                  height: 1.4,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                    if (design.hasLowContrast) ...[
-                      const SizedBox(height: 10),
-                      const ClayWell.butter(
-                        padding: EdgeInsets.all(12),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Icon(
-                              Icons.warning_amber_rounded,
-                              size: 18,
-                              color: AppColors.goldDeep,
-                            ),
-                            SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'Low contrast between foreground and background may reduce camera scan speed.',
-                                style: TextStyle(
-                                  color: AppColors.textPrimary,
-                                  fontSize: AppDimensions.fontSm,
-                                  fontWeight: FontWeight.w700,
-                                  height: 1.4,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                    if (_vm.statusError != null) ...[
-                      const SizedBox(height: 10),
-                      ClayWell.coral(
-                        padding: const EdgeInsets.all(12),
-                        child: Text(
-                          _vm.statusError!,
-                          style: const TextStyle(
-                            color: AppColors.coralDeep,
-                            fontSize: AppDimensions.fontSm,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              );
-
-              final controlsColumn = Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        ),
+        Selector<QrStudioViewModel, ({bool isExporting, int exportSize})>(
+          selector: (_, vm) => (
+            isExporting: vm.isExporting,
+            exportSize: vm.exportSize,
+          ),
+          builder: (context, slice, _) => ClayButton.primary(
+            label: 'Download PNG (${slice.exportSize} px)',
+            busyLabel: 'Rendering...',
+            icon: Icons.download_rounded,
+            busy: slice.isExporting,
+            onPressed: slice.isExporting ? null : _handleDownload,
+          ),
+        ),
+      ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final previewColumn = RepaintBoundary(
+            child: SizedBox(
+              width: 292,
+              child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const ClayLabel(
-                    'Foreground Fill',
-                    padding: EdgeInsets.only(left: 4, bottom: 8),
+                  const QrPreviewStage(size: 260, wellPadding: 16),
+                  const _CenterLogoNotice(),
+                  const _LowContrastNotice(),
+                  const _StatusErrorNotice(),
+                ],
+              ),
+            ),
+          );
+
+          final controlsColumn = RepaintBoundary(
+            child: _QrStudioControlsColumn(
+              fgHexController: _fgHexController,
+              fgEndHexController: _fgEndHexController,
+              bgHexController: _bgHexController,
+              onPresetApplied: _syncHexControllers,
+            ),
+          );
+
+          if (constraints.maxWidth < 700) {
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Center(child: previewColumn),
+                const SizedBox(height: 24),
+                controlsColumn,
+              ],
+            );
+          }
+
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              previewColumn,
+              const SizedBox(width: 30),
+              Expanded(child: controlsColumn),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _CenterLogoNotice extends StatelessWidget {
+  const _CenterLogoNotice();
+
+  @override
+  Widget build(BuildContext context) {
+    return Selector<QrStudioViewModel,
+        ({bool hasAnyCenterLogo, bool hasCustomLogo, String? customLogoName})>(
+      selector: (_, vm) => (
+        hasAnyCenterLogo: vm.hasAnyCenterLogo,
+        hasCustomLogo: vm.hasCustomLogo,
+        customLogoName: vm.customLogoName,
+      ),
+      builder: (context, slice, _) {
+        if (!slice.hasAnyCenterLogo) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: ClayWell.mint(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(
+                  Icons.verified_rounded,
+                  size: 16,
+                  color: AppColors.primaryDeep,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    slice.hasCustomLogo
+                        ? 'Local Logo (${slice.customLogoName}) stays 100% local in your browser. Error correction locked to H (30%).'
+                        : 'Center Icon enabled — error correction auto-boosted to H (30%) for reliable scanning.',
+                    style: const TextStyle(
+                      color: AppColors.primaryDeep,
+                      fontSize: AppDimensions.fontSm,
+                      fontWeight: FontWeight.w700,
+                      height: 1.4,
+                    ),
                   ),
-                  ClaySegmented<bool>(
-                    expand: true,
-                    selected: design.useGradient,
-                    puckColor: AppColors.gold,
-                    selectedForeground: AppColors.textPrimary,
-                    onChanged: _vm.setUseGradient,
-                    segments: const [
-                      ClaySegment(
-                        value: false,
-                        icon: Icons.format_color_fill_rounded,
-                        label: 'Solid',
-                      ),
-                      ClaySegment(
-                        value: true,
-                        icon: Icons.gradient_rounded,
-                        label: 'Linear gradient',
-                      ),
-                    ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _LowContrastNotice extends StatelessWidget {
+  const _LowContrastNotice();
+
+  @override
+  Widget build(BuildContext context) {
+    return Selector<QrStudioViewModel, bool>(
+      selector: (_, vm) => vm.design.hasLowContrast,
+      builder: (context, hasLowContrast, _) {
+        if (!hasLowContrast) return const SizedBox.shrink();
+        return const Padding(
+          padding: EdgeInsets.only(top: 10),
+          child: ClayWell.butter(
+            padding: EdgeInsets.all(12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.warning_amber_rounded,
+                  size: 18,
+                  color: AppColors.goldDeep,
+                ),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Low contrast between foreground and background may reduce camera scan speed.',
+                    style: TextStyle(
+                      color: AppColors.textPrimary,
+                      fontSize: AppDimensions.fontSm,
+                      fontWeight: FontWeight.w700,
+                      height: 1.4,
+                    ),
                   ),
-                  const SizedBox(height: 16),
-                  if (design.useGradient) ...[
-                    Wrap(
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _StatusErrorNotice extends StatelessWidget {
+  const _StatusErrorNotice();
+
+  @override
+  Widget build(BuildContext context) {
+    return Selector<QrStudioViewModel, String?>(
+      selector: (_, vm) => vm.statusError,
+      builder: (context, error, _) {
+        if (error == null) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: ClayWell.coral(
+            padding: const EdgeInsets.all(12),
+            child: Text(
+              error,
+              style: const TextStyle(
+                color: AppColors.coralDeep,
+                fontSize: AppDimensions.fontSm,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _QrStudioControlsColumn extends StatelessWidget {
+  const _QrStudioControlsColumn({
+    required this.fgHexController,
+    required this.fgEndHexController,
+    required this.bgHexController,
+    required this.onPresetApplied,
+  });
+
+  final TextEditingController fgHexController;
+  final TextEditingController fgEndHexController;
+  final TextEditingController bgHexController;
+  final ValueChanged<QrDesignConfig> onPresetApplied;
+
+  @override
+  Widget build(BuildContext context) {
+    final vm = context.read<QrStudioViewModel>();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const ClayLabel(
+          'Foreground Fill',
+          padding: EdgeInsets.only(left: 4, bottom: 8),
+        ),
+        Selector<QrStudioViewModel, bool>(
+          selector: (_, m) => m.design.useGradient,
+          builder: (context, useGradient, _) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ClaySegmented<bool>(
+                expand: true,
+                selected: useGradient,
+                puckColor: AppColors.gold,
+                selectedForeground: AppColors.textPrimary,
+                onChanged: vm.setUseGradient,
+                segments: const [
+                  ClaySegment(
+                    value: false,
+                    icon: Icons.format_color_fill_rounded,
+                    label: 'Solid',
+                  ),
+                  ClaySegment(
+                    value: true,
+                    icon: Icons.gradient_rounded,
+                    label: 'Linear gradient',
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              if (useGradient) ...[
+                Selector<QrStudioViewModel, ({int fgArgb, int fgEndArgb})>(
+                  selector: (_, m) => (
+                    fgArgb: m.design.fgColor.toARGB32(),
+                    fgEndArgb: m.design.fgColorEnd.toARGB32(),
+                  ),
+                  builder: (context, slice, __) {
+                    return Wrap(
                       spacing: 8,
                       runSpacing: 8,
                       children: [
                         for (final preset in QrStudioViewModel.gradientPresets)
                           ClayTile(
-                            selected: design.fgColor.toARGB32() ==
-                                    preset.start.toARGB32() &&
-                                design.fgColorEnd.toARGB32() ==
-                                    preset.end.toARGB32(),
+                            selected:
+                                preset.start.toARGB32() == slice.fgArgb &&
+                                    preset.end.toARGB32() == slice.fgEndArgb,
                             padding: const EdgeInsets.symmetric(
                               horizontal: 12,
                               vertical: 8,
                             ),
                             onTap: () {
-                              _vm.applyGradientPreset(preset);
-                              _syncHexControllers();
+                              vm.applyGradientPreset(preset);
+                              onPresetApplied(vm.design);
                             },
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
@@ -300,297 +425,190 @@ class _QrStudioDialogState extends State<QrStudioDialog> {
                             ),
                           ),
                       ],
-                    ),
-                    const SizedBox(height: 14),
-                    const ClayLabel(
-                      'Gradient Start',
-                      padding: EdgeInsets.only(left: 4, bottom: 8),
-                    ),
-                    _ColorKnobRow(
-                      swatches: QrStudioViewModel.fgSwatches,
-                      selected: design.fgColor,
-                      hexController: _fgHexController,
-                      onSelect: (c) {
-                        _vm.setFgColor(c);
-                        _fgHexController.text = QrStudioViewModel.toHex(c);
-                      },
-                      onHexChanged: (t) {
-                        final parsed = QrStudioViewModel.parseHex(t);
-                        if (parsed != null) _vm.setFgColor(parsed);
-                      },
-                    ),
-                    const SizedBox(height: 14),
-                    const ClayLabel(
-                      'Gradient End',
-                      padding: EdgeInsets.only(left: 4, bottom: 8),
-                    ),
-                    _ColorKnobRow(
-                      swatches: QrStudioViewModel.fgSwatches,
-                      selected: design.fgColorEnd,
-                      hexController: _fgEndHexController,
-                      onSelect: (c) {
-                        _vm.setFgColorEnd(c);
-                        _fgEndHexController.text = QrStudioViewModel.toHex(c);
-                      },
-                      onHexChanged: (t) {
-                        final parsed = QrStudioViewModel.parseHex(t);
-                        if (parsed != null) _vm.setFgColorEnd(parsed);
-                      },
-                    ),
-                    const SizedBox(height: 14),
-                    ClayDropdown<QrGradientDirection>(
-                      label: 'Gradient Direction',
-                      value: design.gradientDirection,
-                      onChanged: _vm.setGradientDirection,
-                      items: [
-                        for (final dir in QrGradientDirection.values)
-                          ClayDropdownItem(value: dir, label: dir.label),
-                      ],
-                    ),
-                  ] else ...[
-                    _ColorKnobRow(
-                      swatches: QrStudioViewModel.fgSwatches,
-                      selected: design.fgColor,
-                      hexController: _fgHexController,
-                      onSelect: (c) {
-                        _vm.setFgColor(c);
-                        _fgHexController.text = QrStudioViewModel.toHex(c);
-                      },
-                      onHexChanged: (t) {
-                        final parsed = QrStudioViewModel.parseHex(t);
-                        if (parsed != null) _vm.setFgColor(parsed);
-                      },
-                    ),
-                  ],
-                  const SizedBox(height: 18),
-                  const ClayLabel(
-                    'Background Color',
-                    padding: EdgeInsets.only(left: 4, bottom: 8),
-                  ),
-                  _ColorKnobRow(
-                    swatches: QrStudioViewModel.bgSwatches,
-                    selected: design.bgColor,
-                    hexController: _bgHexController,
-                    onSelect: (c) {
-                      _vm.setBgColor(c);
-                      _bgHexController.text = QrStudioViewModel.toHex(c);
-                    },
-                    onHexChanged: (t) {
-                      final parsed = QrStudioViewModel.parseHex(t);
-                      if (parsed != null) _vm.setBgColor(parsed);
-                    },
-                  ),
-                  const SizedBox(height: 18),
-                  const ClayLabel(
-                    'Module Style',
-                    padding: EdgeInsets.only(left: 4, bottom: 8),
-                  ),
-                  ClaySegmented<QrModuleStyle>(
-                    expand: true,
-                    selected: design.style,
-                    puckColor: AppColors.gold,
-                    selectedForeground: AppColors.textPrimary,
-                    onChanged: _vm.setStyle,
-                    segments: [
-                      for (final s in QrModuleStyle.values)
-                        ClaySegment(value: s, label: s.label),
+                    );
+                  },
+                ),
+                const SizedBox(height: 14),
+                const ClayLabel(
+                  'Gradient Start',
+                  padding: EdgeInsets.only(left: 4, bottom: 8),
+                ),
+                _StudioColorKnobSelector(
+                  swatches: QrStudioViewModel.fgSwatches,
+                  hexController: fgHexController,
+                  selectColor: (m) => m.design.fgColor,
+                  onColorChanged: (m, c) => m.setFgColor(c),
+                ),
+                const SizedBox(height: 14),
+                const ClayLabel(
+                  'Gradient End',
+                  padding: EdgeInsets.only(left: 4, bottom: 8),
+                ),
+                _StudioColorKnobSelector(
+                  swatches: QrStudioViewModel.fgSwatches,
+                  hexController: fgEndHexController,
+                  selectColor: (m) => m.design.fgColorEnd,
+                  onColorChanged: (m, c) => m.setFgColorEnd(c),
+                ),
+                const SizedBox(height: 14),
+                Selector<QrStudioViewModel, QrGradientDirection>(
+                  selector: (_, m) => m.design.gradientDirection,
+                  builder: (_, dir, __) => ClayDropdown<QrGradientDirection>(
+                    label: 'Gradient Direction',
+                    value: dir,
+                    onChanged: vm.setGradientDirection,
+                    items: [
+                      for (final d in QrGradientDirection.values)
+                        ClayDropdownItem(value: d, label: d.label),
                     ],
                   ),
-                  const SizedBox(height: 18),
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: ClayLabel(
-                          'Center Icon or Local Logo',
-                          padding: EdgeInsets.only(left: 4),
-                        ),
-                      ),
-                      ClayButton.neutral(
-                        label: 'Upload logo (local)',
-                        icon: Icons.upload_file_rounded,
-                        size: ClayButtonSize.compact,
-                        onPressed: _vm.pickCustomLogo,
-                      ),
-                      if (_vm.hasAnyCenterLogo) ...[
-                        const SizedBox(width: 6),
-                        ClayButton.text(
-                          label: 'Clear',
-                          size: ClayButtonSize.compact,
-                          danger: true,
-                          onPressed: _vm.clearCenterImage,
-                        ),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      ClayTile(
-                        selected: !_vm.hasAnyCenterLogo,
-                        onTap: _vm.clearCenterImage,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 7,
-                        ),
-                        child: const Text(
-                          'None',
-                          style: TextStyle(
-                            color: AppColors.textPrimary,
-                            fontSize: AppDimensions.fontSm,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                      for (final item in QrIconCatalog.all)
-                        ClayTile(
-                          selected:
-                              !_vm.hasCustomLogo && design.iconId == item.id,
-                          onTap: () => _vm.selectBuiltInIcon(item.id),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 7,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              item.buildGlyph(
-                                size: 16,
-                                color: AppColors.textPrimary,
-                                multicolorBrand: true,
-                              ),
-                              const SizedBox(width: 5),
-                              Text(
-                                item.label,
-                                style: const TextStyle(
-                                  color: AppColors.textPrimary,
-                                  fontSize: AppDimensions.fontSm,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ClayDropdown<int>(
-                          label: 'Error Correction',
-                          value: _vm.effectiveErrorLevel,
-                          onChanged:
-                              _vm.hasAnyCenterLogo ? null : _vm.setErrorLevel,
-                          items: const [
-                            ClayDropdownItem(
-                              value: QrErrorCorrectLevel.M,
-                              label: 'M (15%)',
-                            ),
-                            ClayDropdownItem(
-                              value: QrErrorCorrectLevel.Q,
-                              label: 'Q (25%)',
-                            ),
-                            ClayDropdownItem(
-                              value: QrErrorCorrectLevel.H,
-                              label: 'H (30% · Best)',
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: ClayDropdown<int>(
-                          label: 'PNG Resolution',
-                          value: _vm.exportSize,
-                          onChanged: _vm.setExportSize,
-                          items: const [
-                            ClayDropdownItem(value: 512, label: '512 × 512 px'),
-                            ClayDropdownItem(
-                              value: 1024,
-                              label: '1024 × 1024 px',
-                            ),
-                            ClayDropdownItem(
-                              value: 2048,
-                              label: '2048 × 2048 px',
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              );
-
-              if (constraints.maxWidth < 700) {
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Center(child: previewColumn),
-                    const SizedBox(height: 24),
-                    controlsColumn,
-                  ],
-                );
-              }
-
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  previewColumn,
-                  const SizedBox(width: 30),
-                  Expanded(child: controlsColumn),
-                ],
-              );
-            },
+                ),
+              ] else
+                _StudioColorKnobSelector(
+                  swatches: QrStudioViewModel.fgSwatches,
+                  hexController: fgHexController,
+                  selectColor: (m) => m.design.fgColor,
+                  onColorChanged: (m, c) => m.setFgColor(c),
+                ),
+            ],
           ),
-        );
-      },
+        ),
+        const SizedBox(height: 18),
+        const ClayLabel(
+          'Background Color',
+          padding: EdgeInsets.only(left: 4, bottom: 8),
+        ),
+        _StudioColorKnobSelector(
+          swatches: QrStudioViewModel.bgSwatches,
+          hexController: bgHexController,
+          selectColor: (m) => m.design.bgColor,
+          onColorChanged: (m, c) => m.setBgColor(c),
+        ),
+        const SizedBox(height: 18),
+        const ClayLabel(
+          'Module Style',
+          padding: EdgeInsets.only(left: 4, bottom: 8),
+        ),
+        const QrModuleStyleSelector(),
+        const SizedBox(height: 18),
+        Row(
+          children: [
+            const Expanded(
+              child: ClayLabel(
+                'Center Icon or Local Logo',
+                padding: EdgeInsets.only(left: 4),
+              ),
+            ),
+            ClayButton.neutral(
+              label: 'Add Local Logo',
+              icon: Icons.upload_file_rounded,
+              size: ClayButtonSize.compact,
+              onPressed: vm.pickCustomLogo,
+            ),
+            Selector<QrStudioViewModel, bool>(
+              selector: (_, m) => m.hasAnyCenterLogo,
+              builder: (_, hasAny, __) {
+                if (!hasAny) return const SizedBox.shrink();
+                return Padding(
+                  padding: const EdgeInsets.only(left: 6),
+                  child: ClayButton.text(
+                    label: 'Clear',
+                    size: ClayButtonSize.compact,
+                    danger: true,
+                    onPressed: vm.clearCenterImage,
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        const QrCenterIconPicker(),
+        const SizedBox(height: 18),
+        Row(
+          children: [
+            Expanded(
+              child: Selector<QrStudioViewModel,
+                  ({int effectiveErrorLevel, bool hasAnyCenterLogo})>(
+                selector: (_, m) => (
+                  effectiveErrorLevel: m.effectiveErrorLevel,
+                  hasAnyCenterLogo: m.hasAnyCenterLogo,
+                ),
+                builder: (_, slice, __) => ClayDropdown<int>(
+                  label: 'Error Correction',
+                  value: slice.effectiveErrorLevel,
+                  onChanged: slice.hasAnyCenterLogo ? null : vm.setErrorLevel,
+                  items: const [
+                    ClayDropdownItem(
+                      value: QrErrorCorrectLevel.M,
+                      label: 'M (15%)',
+                    ),
+                    ClayDropdownItem(
+                      value: QrErrorCorrectLevel.Q,
+                      label: 'Q (25%)',
+                    ),
+                    ClayDropdownItem(
+                      value: QrErrorCorrectLevel.H,
+                      label: 'H (30% · Best)',
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Selector<QrStudioViewModel, int>(
+                selector: (_, m) => m.exportSize,
+                builder: (_, exportSize, __) => ClayDropdown<int>(
+                  label: 'PNG Resolution',
+                  value: exportSize,
+                  onChanged: vm.setExportSize,
+                  items: const [
+                    ClayDropdownItem(value: 512, label: '512 × 512 px'),
+                    ClayDropdownItem(value: 1024, label: '1024 × 1024 px'),
+                    ClayDropdownItem(value: 2048, label: '2048 × 2048 px'),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
 
-class _ColorKnobRow extends StatelessWidget {
-  const _ColorKnobRow({
+class _StudioColorKnobSelector extends StatelessWidget {
+  const _StudioColorKnobSelector({
     required this.swatches,
-    required this.selected,
     required this.hexController,
-    required this.onSelect,
-    required this.onHexChanged,
+    required this.selectColor,
+    required this.onColorChanged,
   });
 
   final List<Color> swatches;
-  final Color selected;
   final TextEditingController hexController;
-  final ValueChanged<Color> onSelect;
-  final ValueChanged<String> onHexChanged;
+  final Color Function(QrStudioViewModel vm) selectColor;
+  final void Function(QrStudioViewModel vm, Color color) onColorChanged;
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 10,
-      runSpacing: 10,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        for (final color in swatches)
-          ClayColorKnob(
-            color: color,
-            size: 32,
-            selected: color.toARGB32() == selected.toARGB32(),
-            onTap: () => onSelect(color),
-          ),
-        SizedBox(
-          width: 112,
-          child: ClayField(
-            controller: hexController,
-            onChanged: onHexChanged,
-            monospace: true,
-            hint: '#8B3103',
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-          ),
-        ),
-      ],
+    final vm = context.read<QrStudioViewModel>();
+    return Selector<QrStudioViewModel, Color>(
+      selector: (_, m) => selectColor(m),
+      builder: (_, color, __) => QrColorKnobRow(
+        swatches: swatches,
+        selected: color,
+        hexController: hexController,
+        onSelect: (c) {
+          onColorChanged(vm, c);
+          hexController.text = QrStudioViewModel.toHex(c);
+        },
+        onHexChanged: (t) {
+          final parsed = QrStudioViewModel.parseHex(t);
+          if (parsed != null) onColorChanged(vm, parsed);
+        },
+      ),
     );
   }
 }

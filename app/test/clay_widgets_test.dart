@@ -171,7 +171,7 @@ void main() {
       ),
     );
 
-    await tester.tap(find.text('Privacy & cookies'));
+    await tester.tap(find.text('Privacy & Cookies'));
     await tester.pumpAndSettle();
     expect(policyOpened, isTrue);
 

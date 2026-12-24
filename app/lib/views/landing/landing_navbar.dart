@@ -36,7 +36,7 @@ class LandingNavbar extends StatelessWidget {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final showWordmark = constraints.maxWidth >= 340;
-                final showPrivacy = constraints.maxWidth >= 600;
+                final showPrivacy = constraints.maxWidth >= 720;
                 final showSignIn = constraints.maxWidth >= 460;
                 final showStartLabel = constraints.maxWidth >= 420;
 
@@ -58,7 +58,7 @@ class LandingNavbar extends StatelessWidget {
                     const Spacer(),
                     if (showPrivacy) ...[
                       ClayButton.text(
-                        label: 'Privacy',
+                        label: 'Privacy & Cookies',
                         onPressed: onOpenPrivacy,
                       ),
                       const SizedBox(width: AppDimensions.spacingXs),

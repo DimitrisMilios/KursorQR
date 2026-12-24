@@ -48,12 +48,12 @@ class DashboardNavbar extends StatelessWidget {
         const ClayMenuItem<String>.divider(),
         const ClayMenuItem<String>(
           value: 'account',
-          label: 'Account & GDPR',
+          label: 'Account & Privacy',
           icon: Icons.manage_accounts_rounded,
         ),
         const ClayMenuItem<String>(
           value: 'privacy',
-          label: 'Privacy & cookies',
+          label: 'Privacy & Cookies',
           icon: Icons.shield_outlined,
         ),
         const ClayMenuItem<String>.divider(),
@@ -127,15 +127,15 @@ class DashboardNavbar extends StatelessWidget {
                     if (showNewLabel)
                       ClayButton.primary(
                         label: isQuotaReached
-                            ? 'Limit ($maxQuota/$maxQuota)'
-                            : 'New QR link',
+                            ? 'Free Quota ($maxQuota/$maxQuota)'
+                            : 'New QR Link',
                         icon: Icons.add_rounded,
                         onPressed: isQuotaReached ? null : onCreateLink,
                       )
                     else
                       ClayIconButton(
                         icon: Icons.add_rounded,
-                        tooltip: 'New QR link',
+                        tooltip: 'New QR Link',
                         color: AppColors.primary,
                         iconColor: AppColors.textOnPrimary,
                         size: 42,
@@ -146,27 +146,36 @@ class DashboardNavbar extends StatelessWidget {
                     Builder(
                       builder: (avatarCtx) => Tooltip(
                         message: ownerEmail,
-                        child: ClayPressable(
-                          onTap: () => _openAccountMenu(avatarCtx),
-                          squash: 0.09,
-                          builder: (context, hover, press, _) => Container(
-                            width: 42,
-                            height: 42,
-                            alignment: Alignment.center,
-                            decoration: ClayDecoration.gold(
-                              radius: 21,
-                              depth: 4,
-                              lift: 8 + 4 * hover.clamp(0.0, 1.0),
-                              pressed: press.clamp(0.0, 1.0),
-                            ),
-                            child: Text(
-                              initial,
-                              style: const TextStyle(
-                                color: AppColors.textPrimary,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w900,
+                        child: RepaintBoundary(
+                          child: ClayPressable(
+                            onTap: () => _openAccountMenu(avatarCtx),
+                            child: Container(
+                              width: 42,
+                              height: 42,
+                              alignment: Alignment.center,
+                              decoration: const ClayDecoration.gold(
+                                radius: 21,
+                                depth: 4,
+                                lift: 8,
+                              ),
+                              child: Text(
+                                initial,
+                                style: const TextStyle(
+                                  color: AppColors.textPrimary,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w900,
+                                ),
                               ),
                             ),
+                            builder: (context, hover, press, child) {
+                              final scale = 1 +
+                                  0.018 * hover.clamp(0.0, 1.0) -
+                                  0.035 * press.clamp(0.0, 1.0);
+                              return Transform.scale(
+                                scale: scale,
+                                child: child,
+                              );
+                            },
                           ),
                         ),
                       ),
