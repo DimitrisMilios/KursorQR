@@ -25,7 +25,6 @@
 
   <!-- Open critical connections early while main.dart.js downloads -->
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 
   <style>
@@ -114,7 +113,7 @@
       }
 
       function onFlutterUp() {
-        setTimeout(removeSplash, 280);
+        removeSplash();
       }
 
       if (flutterIsUp()) {
