@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../core/constants/app_colors.dart';
-import '../../core/constants/app_dimensions.dart';
 import 'clay_decoration.dart';
 
 /// Convenience box painted with [ClayDecoration].
@@ -18,46 +16,6 @@ class ClayContainer extends StatelessWidget {
     this.constraints,
     this.clipBehavior = Clip.none,
   });
-
-  ClayContainer.raised({
-    super.key,
-    this.child,
-    Color color = AppColors.clay,
-    double radius = AppDimensions.radiusClay,
-    double depth = AppDimensions.clayDepth,
-    double lift = AppDimensions.clayLift,
-    this.padding,
-    this.margin,
-    this.width,
-    this.height,
-    this.alignment,
-    this.constraints,
-    this.clipBehavior = Clip.none,
-  }) : decoration = ClayDecoration(
-          color: color,
-          radius: radius,
-          depth: depth,
-          lift: lift,
-        );
-
-  ClayContainer.sunken({
-    super.key,
-    this.child,
-    Color color = AppColors.clayDeep,
-    double radius = AppDimensions.radiusClaySm,
-    double depth = 5,
-    this.padding,
-    this.margin,
-    this.width,
-    this.height,
-    this.alignment,
-    this.constraints,
-    this.clipBehavior = Clip.none,
-  }) : decoration = ClayDecoration.well(
-          color: color,
-          radius: radius,
-          depth: depth,
-        );
 
   final Widget? child;
   final ClayDecoration decoration;

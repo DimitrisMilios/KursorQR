@@ -7,15 +7,13 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
 import '../../core/motion/clay_motion.dart';
 
-/// Tactile claymorphism [Decoration]. Paints inside a rounded rectangle:
+/// Tactile Fast Clay [Decoration] (ADR-0001). Paints inside a rounded rect:
 ///
-/// 1. Outer floating shadow (skipped when [sunken]);
+/// 1. At most one static filled outer shadow on raised surfaces (skipped when
+///    [sunken]) so Skia hits its analytic filled-RRect fast path;
 /// 2. Solid (or gradient) fill, darkened 6% when [pressed];
-/// 3. Clipped inner top-left highlight and bottom-right shade (inverted when
-///    [pressed] or [sunken]).
-///
-/// Performance: paints strictly with analytic `RRect` primitives and constant
-/// blur sigmas — animating only offsets and alpha per frame.
+/// 3. Crisp analytic gradient inner wash and bevel rim clipped to `shape`
+///    (inverted when [pressed] or [sunken]) — zero inner `MaskFilter.blur`.
 class ClayDecoration extends Decoration {
   final Color color;
   final Gradient? gradient;
@@ -287,12 +285,9 @@ class _ClayBoxPainter extends BoxPainter {
 
   final ClayDecoration d;
 
-  static const double _outerSigma = 14.0;
-  static const double _edgeSigma = 4.0;
+  static const double _outerSigma = 12.0;
   static const MaskFilter _outerBlur =
       MaskFilter.blur(BlurStyle.normal, _outerSigma);
-  static const MaskFilter _edgeBlur =
-      MaskFilter.blur(BlurStyle.normal, _edgeSigma);
 
   @override
   void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
@@ -304,7 +299,7 @@ class _ClayBoxPainter extends BoxPainter {
     final press = d.pressed.clamp(0.0, 1.0);
     final invert = d.sunken ? 1.0 : press;
 
-    // 1. Outer floating shadows.
+    // 1. At most one static filled outer shadow on raised surfaces (Skia fast path).
     if (!d.sunken && d.shadowOpacity > 0.001) {
       final lift = ui.lerpDouble(d.lift, 2.0, press)!;
       final opacity = d.shadowOpacity * (1 - 0.6 * press);
@@ -314,15 +309,6 @@ class _ClayBoxPainter extends BoxPainter {
           ..color = d.shadowColor.withValues(alpha: opacity.clamp(0, 1))
           ..maskFilter = _outerBlur,
       );
-      if (d.edgeOpacity > 0.001) {
-        canvas.drawRRect(
-          shape.shift(Offset(0, ui.lerpDouble(4, 1, press)!)),
-          Paint()
-            ..color = d.shadowColor
-                .withValues(alpha: (d.edgeOpacity * (1 - press)).clamp(0, 1))
-            ..maskFilter = _edgeBlur,
-        );
-      }
     }
 
     // 2. Fill (solid or gradient).
@@ -330,49 +316,71 @@ class _ClayBoxPainter extends BoxPainter {
     if (d.gradient != null) {
       fillPaint.shader = d.gradient!.createShader(rect);
     } else {
-      fillPaint.color =
-          press > 0 ? Color.lerp(d.color, _darken(d.color, 0.06), press)! : d.color;
+      fillPaint.color = press > 0
+          ? Color.lerp(d.color, _darken(d.color, 0.06), press)!
+          : d.color;
     }
     canvas.drawRRect(shape, fillPaint);
 
-    // 3. Clipped inner lighting (top-left highlight, bottom-right shade).
+    // 3. Clipped analytic inner lighting (zero MaskFilter.blur passes).
     final depth = d.depth;
-    final highlight = d.highlightOpacity > 0.001;
-    final shade = d.shadeOpacity > 0.001;
-    if (depth <= 0.01 || (!highlight && !shade)) return;
+    final hasHighlight = d.highlightOpacity > 0.001;
+    final hasShade = d.shadeOpacity > 0.001;
+    if (depth <= 0.01 || (!hasHighlight && !hasShade)) return;
 
-    final offsetAmount = depth * (1 - 2 * invert);
-    final blur = MaskFilter.blur(BlurStyle.normal, depth);
+    final hiAlpha = d.highlightOpacity.clamp(0.0, 1.0);
+    final shAlpha = d.shadeOpacity.clamp(0.0, 1.0);
+    final hiWash = d.highlightColor.withValues(alpha: (hiAlpha * 0.28).clamp(0.0, 1.0));
+    final shWash = d.shadeColor.withValues(alpha: (shAlpha * 0.24).clamp(0.0, 1.0));
+    final tlWash = Color.lerp(hiWash, shWash, invert)!;
+    final brWash = Color.lerp(shWash, hiWash, invert)!;
+
+    final hiRim = d.highlightColor.withValues(alpha: (hiAlpha * 0.72).clamp(0.0, 1.0));
+    final shRim = d.shadeColor.withValues(alpha: (shAlpha * 0.48).clamp(0.0, 1.0));
+    final tlRim = Color.lerp(hiRim, shRim, invert)!;
+    final brRim = Color.lerp(shRim, hiRim, invert)!;
+
+    final bevelWidth = (depth * 0.45).clamp(1.2, 2.6);
+    final outerRect = shape.outerRect;
+
     canvas.save();
     canvas.clipRRect(shape);
-    if (highlight) {
+    canvas.drawRRect(
+      shape,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            tlWash,
+            tlWash.withValues(alpha: 0),
+            brWash.withValues(alpha: 0),
+            brWash,
+          ],
+          stops: const [0.0, 0.36, 0.64, 1.0],
+        ).createShader(outerRect),
+    );
+    if (outerRect.width > bevelWidth && outerRect.height > bevelWidth) {
       canvas.drawRRect(
-        shape.shift(Offset(-offsetAmount, -offsetAmount)),
-        _stroke(
-          depth,
-          d.highlightColor.withValues(alpha: d.highlightOpacity.clamp(0, 1)),
-          blur,
-        ),
-      );
-    }
-    if (shade) {
-      canvas.drawRRect(
-        shape.shift(Offset(offsetAmount, offsetAmount)),
-        _stroke(
-          depth,
-          d.shadeColor.withValues(alpha: d.shadeOpacity.clamp(0, 1)),
-          blur,
-        ),
+        shape.deflate(bevelWidth / 2),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = bevelWidth
+          ..shader = LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              tlRim,
+              tlRim.withValues(alpha: 0),
+              brRim.withValues(alpha: 0),
+              brRim,
+            ],
+            stops: const [0.0, 0.45, 0.55, 1.0],
+          ).createShader(outerRect),
       );
     }
     canvas.restore();
   }
-
-  static Paint _stroke(double depth, Color color, MaskFilter blur) => Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = depth * 2
-    ..color = color
-    ..maskFilter = blur;
 
   RRect _shape(Rect rect) {
     final r = math.min(d.radius, math.min(rect.width, rect.height) / 2);
