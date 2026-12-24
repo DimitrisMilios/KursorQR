@@ -51,10 +51,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> _openCreateOrEdit({QrLink? existing}) async {
-    if (existing == null && _vm.isQuotaReached) {
+    final dashVm = _vm;
+    if (existing == null && dashVm.isQuotaReached) {
       ClayToast.show(
         context,
-        'Free limit reached (${_vm.maxQuota}/${_vm.maxQuota}). Delete an unused link first.',
+        'Free Quota reached (${dashVm.maxQuota}/${dashVm.maxQuota}). Delete an unused QR Link first.',
         error: true,
       );
       return;
@@ -62,9 +63,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     final savedSlug = await showClayDialog<String>(
       context: context,
-      builder: (_) => QrLinkFormDialog(
-        dashboardViewModel: _vm,
-        existing: existing,
+      builder: (_) => ChangeNotifierProvider<DashboardViewModel>.value(
+        value: dashVm,
+        child: QrLinkFormDialog(existing: existing),
       ),
     );
     if (savedSlug != null && mounted) {
@@ -94,13 +95,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> _openAccountSettings() async {
-    final authVm = context.read<AuthViewModel>();
     final dashVm = _vm;
     await showClayDialog<void>(
       context: context,
-      builder: (_) => AccountSettingsDialog(
-        authViewModel: authVm,
-        dashboardViewModel: dashVm,
+      builder: (_) => ChangeNotifierProvider<DashboardViewModel>.value(
+        value: dashVm,
+        child: const AccountSettingsDialog(),
       ),
     );
   }
@@ -113,24 +113,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> _confirmDelete(QrLink link) async {
+    final dashVm = _vm;
     final confirmed = await showClayDialog<bool>(
       context: context,
       builder: (_) => ConfirmDangerDialog(
-        title: 'Delete QR link',
+        title: 'Delete QR Link',
         message:
             'Permanently delete "${link.title}" (/r/${link.slug})?\n\n'
-            'Printed QR codes pointing to this link will stop redirecting, and '
-            'this frees 1 of your ${_vm.maxQuota} free QR slots.',
-        confirmLabel: 'Delete & free slot',
+            'Printed QR codes pointing to this Redirect URL will stop redirecting, and '
+            'this frees 1 of your ${dashVm.maxQuota} Free Quota QR Links.',
+        confirmLabel: 'Delete QR Link',
       ),
     );
     if (confirmed != true) return;
 
     try {
-      await _vm.deleteLink(link.slug);
+      await dashVm.deleteLink(link.slug);
       if (mounted) ClayToast.show(context, 'Deleted /r/${link.slug}');
     } catch (e) {
-      if (mounted) ClayToast.show(context, 'Failed to delete link: $e', error: true);
+      if (mounted) {
+        ClayToast.show(context, 'Failed to delete QR Link: $e', error: true);
+      }
     }
   }
 
@@ -157,12 +160,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
       body: AmbientBackground(
         child: Stack(
           children: [
-            // 1. Full-height workspace list gliding underneath the floating navbar
+            // 1. Full-height workspace list gliding underneath the floating navbar.
+            // Select strictly whether to show the initial full-screen spinner so
+            // subsequent manual refreshes never rebuild the scrollable workspace.
             Positioned.fill(
-              child: Selector<DashboardViewModel, (bool, bool)>(
-                selector: (_, vm) => (vm.hasLoadedOnce, vm.isLoading),
-                builder: (context, loadState, _) {
-                  if (!loadState.$1 && loadState.$2) {
+              child: Selector<DashboardViewModel, bool>(
+                selector: (_, vm) => !vm.hasLoadedOnce && vm.isLoading,
+                builder: (context, showInitialSpinner, _) {
+                  if (showInitialSpinner) {
                     return const Center(
                       child: CircularProgressIndicator(
                         strokeWidth: 3.5,
@@ -175,290 +180,47 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       constraints: const BoxConstraints(
                         maxWidth: AppDimensions.maxContentWidth,
                       ),
-                      child: ListView(
-                        padding: const EdgeInsets.fromLTRB(24, 112, 24, 48),
-                        children: [
-                          // Title + Quota Meter
-                          Selector<DashboardViewModel,
-                              (String, int, int, double, bool)>(
-                            selector: (_, vm) => (
-                              vm.formattedLastRefreshed,
-                              vm.usedQuota,
-                              vm.maxQuota,
-                              vm.quotaProgress,
-                              vm.isQuotaReached,
-                            ),
-                            builder: (context, s, _) => Wrap(
-                              spacing: 16,
-                              runSpacing: 14,
-                              alignment: WrapAlignment.spaceBetween,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text(
-                                      'My QR links',
-                                      style: TextStyle(
-                                        color: AppColors.textPrimary,
-                                        fontSize: 30,
-                                        fontWeight: FontWeight.w900,
-                                        letterSpacing: -0.9,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      s.$1.isNotEmpty
-                                          ? 'Updated ${s.$1} · Refresh anytime for the latest anonymous scan counts.'
-                                          : 'Every scan routes via <15 KB /r/<slug> with zero cookies.',
-                                      style: const TextStyle(
-                                        color: AppColors.textSecondary,
-                                        fontSize: AppDimensions.fontBody,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                QuotaMeterPanel(
-                                  usedQuota: s.$2,
-                                  maxQuota: s.$3,
-                                  progress: s.$4,
-                                  isReached: s.$5,
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 22),
-
-                          // Error & quota-reached wells
-                          Selector<DashboardViewModel, (String?, bool)>(
-                            selector: (_, vm) =>
-                                (vm.errorMessage, vm.isQuotaReached),
-                            builder: (context, alerts, _) => Column(
-                              children: [
-                                if (alerts.$1 != null) ...[
-                                  ClayWell.coral(
-                                    padding: const EdgeInsets.all(16),
-                                    child: Row(
-                                      children: [
-                                        const Icon(
-                                          Icons.error_outline_rounded,
-                                          color: AppColors.coralDeep,
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Text(
-                                            alerts.$1!,
-                                            style: const TextStyle(
-                                              color: AppColors.coralDeep,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                        ),
-                                        ClayButton.text(
-                                          label: 'Retry',
-                                          size: ClayButtonSize.compact,
-                                          danger: true,
-                                          onPressed: _vm.refresh,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(height: 16),
-                                ],
-                                if (alerts.$2) ...[
-                                  ClayWell.butter(
-                                    padding: const EdgeInsets.all(16),
-                                    child: Row(
-                                      children: [
-                                        const Icon(
-                                          Icons.info_outline_rounded,
-                                          color: AppColors.goldDeep,
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Text(
-                                            'All ${_vm.maxQuota} free QR slots are in use. You can edit any existing link anytime, or delete one to free a slot.',
-                                            style: const TextStyle(
-                                              color: AppColors.textPrimary,
-                                              fontSize: AppDimensions.fontBody,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(height: 16),
-                                ],
-                              ],
-                            ),
-                          ),
-
-                          // KPI row
-                          Selector<DashboardViewModel,
-                              (int, int, int, int, int)>(
-                            selector: (_, vm) => (
-                              vm.activeCount,
-                              vm.allLinks.length,
-                              vm.totalScans,
-                              vm.iosScans,
-                              vm.androidScans,
-                            ),
-                            builder: (context, kpis, _) {
-                              final cards = [
-                                MetricClayCard(
-                                  label: 'Active links',
-                                  value: '${kpis.$1} / ${kpis.$2}',
-                                  asset: 'assets/clay/metric_links.png',
-                                  fallbackIcon: Icons.link_rounded,
-                                ),
-                                MetricClayCard(
-                                  label: 'Total scans',
-                                  value: '${kpis.$3}',
-                                  asset: 'assets/clay/metric_scans.png',
-                                  fallbackIcon: Icons.qr_code_scanner_rounded,
-                                ),
-                                MetricClayCard(
-                                  label: 'iOS scans',
-                                  value: '${kpis.$4}',
-                                  asset: 'assets/clay/metric_ios.png',
-                                  fallbackIcon: Icons.phone_iphone_rounded,
-                                ),
-                                MetricClayCard(
-                                  label: 'Android scans',
-                                  value: '${kpis.$5}',
-                                  asset: 'assets/clay/metric_android.png',
-                                  fallbackIcon: Icons.android_rounded,
-                                ),
-                              ];
-
-                              return LayoutBuilder(
-                                builder: (context, constraints) {
-                                  if (constraints.maxWidth < 760) {
-                                    return Wrap(
-                                      spacing: 14,
-                                      runSpacing: 14,
-                                      children: [
-                                        for (var i = 0; i < cards.length; i++)
-                                          SizedBox(
-                                            width:
-                                                (constraints.maxWidth - 14) / 2,
-                                            child: cards[i],
-                                          ),
-                                      ],
-                                    );
-                                  }
-                                  return Row(
-                                    children: [
-                                      for (var i = 0; i < cards.length; i++) ...[
-                                        Expanded(child: cards[i]),
-                                        if (i < cards.length - 1)
-                                          const SizedBox(width: 16),
-                                      ],
-                                    ],
-                                  );
-                                },
-                              );
-                            },
-                          ),
-                          const SizedBox(height: 24),
-
-                          // Search field + Refresh button
-                          Selector<DashboardViewModel, (String, bool)>(
-                            selector: (_, vm) => (vm.searchQuery, vm.isLoading),
-                            builder: (context, searchState, _) => Row(
-                              children: [
-                                Expanded(
-                                  child: ClayField(
-                                    controller: _searchController,
-                                    hint:
-                                        'Search by slug, name, or destination URL...',
-                                    onChanged: _vm.setSearchQuery,
-                                    prefix: const Icon(
-                                      Icons.search_rounded,
-                                      size: 19,
-                                      color: AppColors.textMuted,
-                                    ),
-                                    suffix: searchState.$1.isNotEmpty
-                                        ? ClayIconButton(
-                                            icon: Icons.close_rounded,
-                                            flat: true,
-                                            size: 32,
-                                            iconSize: 16,
-                                            onPressed: () {
-                                              _searchController.clear();
-                                              _vm.setSearchQuery('');
-                                            },
-                                          )
-                                        : null,
-                                  ),
-                                ),
-                                const SizedBox(width: 14),
-                                ClayButton.neutral(
-                                  label: 'Refresh stats',
-                                  icon: Icons.refresh_rounded,
-                                  busy: searchState.$2,
-                                  onPressed:
-                                      searchState.$2 ? null : _vm.refresh,
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 22),
-
-                          // Filtered links list (isolated rebuild scope!)
-                          Selector<DashboardViewModel,
-                              (bool, List<QrLink>, String)>(
-                            selector: (_, vm) => (
-                              vm.allLinks.isEmpty,
-                              vm.filteredLinks,
-                              vm.searchQuery,
-                            ),
-                            builder: (context, listState, _) {
-                              if (listState.$1) {
-                                return DashboardEmptyState(
-                                  onCreateLink: _openCreateOrEdit,
-                                );
-                              }
-                              if (listState.$2.isEmpty) {
-                                return ClayPanel(
-                                  padding: const EdgeInsets.all(40),
-                                  alignment: Alignment.center,
-                                  child: Text(
-                                    'No QR links match "${listState.$3}".',
-                                    style: const TextStyle(
-                                      color: AppColors.textSecondary,
-                                      fontSize: AppDimensions.fontLg,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                );
-                              }
-                              return Column(
+                      child: CustomScrollView(
+                        slivers: [
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(24, 112, 24, 0),
+                            sliver: SliverToBoxAdapter(
+                              child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  for (var i = 0;
-                                      i < listState.$2.length;
-                                      i++) ...[
-                                    QrLinkClayCard(
-                                      link: listState.$2[i],
-                                      onCopyUrl: () =>
-                                          _copyRedirectUrl(listState.$2[i]),
-                                      onOpenStudio: () =>
-                                          _openQrStudio(listState.$2[i]),
-                                      onEdit: () => _openCreateOrEdit(
-                                        existing: listState.$2[i],
+                                  const _DashboardHeaderSection(),
+                                  const SizedBox(height: 22),
+                                  const _DashboardAlertsSection(),
+                                  const _DashboardKpiSection(),
+                                  const SizedBox(height: 24),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: _DashboardSearchBar(
+                                          controller: _searchController,
+                                        ),
                                       ),
-                                      onDelete: () =>
-                                          _confirmDelete(listState.$2[i]),
-                                    ),
-                                    if (i < listState.$2.length - 1)
-                                      const SizedBox(height: 16),
-                                  ],
+                                      const SizedBox(width: 14),
+                                      _DashboardRefreshButton(
+                                        onRefresh: _handleRefresh,
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 22),
                                 ],
-                              );
-                            },
+                              ),
+                            ),
+                          ),
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(24, 0, 24, 48),
+                            sliver: _DashboardLinksSliver(
+                              onCreateLink: _openCreateOrEdit,
+                              onCopyUrl: _copyRedirectUrl,
+                              onOpenStudio: _openQrStudio,
+                              onEdit: (link) =>
+                                  _openCreateOrEdit(existing: link),
+                              onDelete: _confirmDelete,
+                            ),
                           ),
                         ],
                       ),
@@ -468,23 +230,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ),
 
-            // 2. Sticky floating clay navbar on top
+            // 2. Sticky floating clay navbar on top.
             Positioned(
               top: 0,
               left: 0,
               right: 0,
-              child: Selector<DashboardViewModel, (bool, bool, String)>(
+              child: Selector<
+                  DashboardViewModel,
+                  ({
+                    bool isLoading,
+                    bool isQuotaReached,
+                    String lastRefreshed,
+                  })>(
                 selector: (_, vm) => (
-                  vm.isLoading,
-                  vm.isQuotaReached,
-                  vm.formattedLastRefreshed,
+                  isLoading: vm.isLoading,
+                  isQuotaReached: vm.isQuotaReached,
+                  lastRefreshed: vm.formattedLastRefreshed,
                 ),
                 builder: (context, state, _) => DashboardNavbar(
-                  ownerEmail: _vm.ownerEmail,
-                  isLoading: state.$1,
-                  isQuotaReached: state.$2,
-                  maxQuota: _vm.maxQuota,
-                  lastRefreshedLabel: state.$3,
+                  ownerEmail: context.read<DashboardViewModel>().ownerEmail,
+                  isLoading: state.isLoading,
+                  isQuotaReached: state.isQuotaReached,
+                  maxQuota: context.read<DashboardViewModel>().maxQuota,
+                  lastRefreshedLabel: state.lastRefreshed,
                   onRefresh: _handleRefresh,
                   onCreateLink: _openCreateOrEdit,
                   onOpenAccount: _openAccountSettings,
@@ -496,6 +264,347 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _DashboardHeaderSection extends StatelessWidget {
+  const _DashboardHeaderSection();
+
+  @override
+  Widget build(BuildContext context) {
+    return Selector<
+        DashboardViewModel,
+        ({
+          String lastRefreshed,
+          int usedQuota,
+          int maxQuota,
+          double quotaProgress,
+          bool isQuotaReached,
+        })>(
+      selector: (_, vm) => (
+        lastRefreshed: vm.formattedLastRefreshed,
+        usedQuota: vm.usedQuota,
+        maxQuota: vm.maxQuota,
+        quotaProgress: vm.quotaProgress,
+        isQuotaReached: vm.isQuotaReached,
+      ),
+      builder: (context, s, _) => Wrap(
+        spacing: 16,
+        runSpacing: 14,
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'My QR Links',
+                style: TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 30,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -0.9,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                s.lastRefreshed.isNotEmpty
+                    ? 'Updated ${s.lastRefreshed} · Refresh anytime for the latest anonymous scan counts.'
+                    : 'Every scan routes via <15 KB /r/<slug> with zero cookies.',
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: AppDimensions.fontBody,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+          QuotaMeterPanel(
+            usedQuota: s.usedQuota,
+            maxQuota: s.maxQuota,
+            progress: s.quotaProgress,
+            isReached: s.isQuotaReached,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DashboardAlertsSection extends StatelessWidget {
+  const _DashboardAlertsSection();
+
+  @override
+  Widget build(BuildContext context) {
+    return Selector<DashboardViewModel,
+        ({String? errorMessage, bool isQuotaReached, int maxQuota})>(
+      selector: (_, vm) => (
+        errorMessage: vm.errorMessage,
+        isQuotaReached: vm.isQuotaReached,
+        maxQuota: vm.maxQuota,
+      ),
+      builder: (context, alerts, _) => Column(
+        children: [
+          if (alerts.errorMessage != null) ...[
+            ClayWell.coral(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.error_outline_rounded,
+                    color: AppColors.coralDeep,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      alerts.errorMessage!,
+                      style: const TextStyle(
+                        color: AppColors.coralDeep,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  ClayButton.text(
+                    label: 'Retry',
+                    size: ClayButtonSize.compact,
+                    danger: true,
+                    onPressed: () =>
+                        context.read<DashboardViewModel>().refresh(force: true),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
+          if (alerts.isQuotaReached) ...[
+            ClayWell.butter(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.info_outline_rounded,
+                    color: AppColors.goldDeep,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Free Quota reached (${alerts.maxQuota} / ${alerts.maxQuota}). '
+                      'You can edit any existing QR Link anytime, or delete one to free space.',
+                      style: const TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: AppDimensions.fontBody,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _DashboardKpiSection extends StatelessWidget {
+  const _DashboardKpiSection();
+
+  @override
+  Widget build(BuildContext context) {
+    return Selector<
+        DashboardViewModel,
+        ({
+          int activeCount,
+          int totalLinks,
+          int totalScans,
+          int iosScans,
+          int androidScans,
+        })>(
+      selector: (_, vm) => (
+        activeCount: vm.activeCount,
+        totalLinks: vm.allLinks.length,
+        totalScans: vm.totalScans,
+        iosScans: vm.iosScans,
+        androidScans: vm.androidScans,
+      ),
+      builder: (context, kpis, _) {
+        final cards = [
+          MetricClayCard(
+            label: 'Active QR Links',
+            value: '${kpis.activeCount} / ${kpis.totalLinks}',
+            asset: 'assets/clay/metric_links.png',
+            fallbackIcon: Icons.link_rounded,
+          ),
+          MetricClayCard(
+            label: 'Total scans',
+            value: '${kpis.totalScans}',
+            asset: 'assets/clay/metric_scans.png',
+            fallbackIcon: Icons.qr_code_scanner_rounded,
+          ),
+          MetricClayCard(
+            label: 'iOS scans',
+            value: '${kpis.iosScans}',
+            asset: 'assets/clay/metric_ios.png',
+            fallbackIcon: Icons.phone_iphone_rounded,
+          ),
+          MetricClayCard(
+            label: 'Android scans',
+            value: '${kpis.androidScans}',
+            asset: 'assets/clay/metric_android.png',
+            fallbackIcon: Icons.android_rounded,
+          ),
+        ];
+
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            if (constraints.maxWidth < 760) {
+              return Wrap(
+                spacing: 14,
+                runSpacing: 14,
+                children: [
+                  for (var i = 0; i < cards.length; i++)
+                    SizedBox(
+                      width: (constraints.maxWidth - 14) / 2,
+                      child: cards[i],
+                    ),
+                ],
+              );
+            }
+            return Row(
+              children: [
+                for (var i = 0; i < cards.length; i++) ...[
+                  Expanded(child: cards[i]),
+                  if (i < cards.length - 1) const SizedBox(width: 16),
+                ],
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _DashboardSearchBar extends StatelessWidget {
+  const _DashboardSearchBar({required this.controller});
+
+  final TextEditingController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return Selector<DashboardViewModel, bool>(
+      selector: (_, vm) => vm.searchQuery.isNotEmpty,
+      builder: (context, hasQuery, _) => ClayField(
+        controller: controller,
+        hint: 'Search by Slug, name, or Destination URL...',
+        onChanged: context.read<DashboardViewModel>().setSearchQuery,
+        prefix: const Icon(
+          Icons.search_rounded,
+          size: 19,
+          color: AppColors.textMuted,
+        ),
+        suffix: hasQuery
+            ? ClayIconButton(
+                icon: Icons.close_rounded,
+                flat: true,
+                size: 32,
+                iconSize: 16,
+                onPressed: () {
+                  controller.clear();
+                  context.read<DashboardViewModel>().setSearchQuery('');
+                },
+              )
+            : null,
+      ),
+    );
+  }
+}
+
+class _DashboardRefreshButton extends StatelessWidget {
+  const _DashboardRefreshButton({required this.onRefresh});
+
+  final VoidCallback onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    return Selector<DashboardViewModel, bool>(
+      selector: (_, vm) => vm.isLoading,
+      builder: (context, isLoading, _) => ClayButton.neutral(
+        label: 'Refresh stats',
+        icon: Icons.refresh_rounded,
+        busy: isLoading,
+        onPressed: isLoading ? null : onRefresh,
+      ),
+    );
+  }
+}
+
+class _DashboardLinksSliver extends StatelessWidget {
+  const _DashboardLinksSliver({
+    required this.onCreateLink,
+    required this.onCopyUrl,
+    required this.onOpenStudio,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  final VoidCallback onCreateLink;
+  final ValueChanged<QrLink> onCopyUrl;
+  final ValueChanged<QrLink> onOpenStudio;
+  final ValueChanged<QrLink> onEdit;
+  final ValueChanged<QrLink> onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    return Selector<DashboardViewModel,
+        ({bool isAllEmpty, List<QrLink> links, String searchQuery})>(
+      selector: (_, vm) => (
+        isAllEmpty: vm.allLinks.isEmpty,
+        links: vm.filteredLinks,
+        searchQuery: vm.searchQuery,
+      ),
+      builder: (context, listState, _) {
+        if (listState.isAllEmpty) {
+          return SliverToBoxAdapter(
+            child: DashboardEmptyState(onCreateLink: onCreateLink),
+          );
+        }
+        if (listState.links.isEmpty) {
+          return SliverToBoxAdapter(
+            child: ClayPanel(
+              padding: const EdgeInsets.all(40),
+              alignment: Alignment.center,
+              child: Text(
+                'No QR Links match "${listState.searchQuery}".',
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: AppDimensions.fontLg,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          );
+        }
+        final links = listState.links;
+        return SliverList.separated(
+          itemCount: links.length,
+          separatorBuilder: (_, __) => const SizedBox(height: 16),
+          itemBuilder: (context, index) {
+            final link = links[index];
+            return QrLinkClayCard(
+              key: ValueKey(link.slug),
+              link: link,
+              onCopyUrl: () => onCopyUrl(link),
+              onOpenStudio: () => onOpenStudio(link),
+              onEdit: () => onEdit(link),
+              onDelete: () => onDelete(link),
+            );
+          },
+        );
+      },
     );
   }
 }

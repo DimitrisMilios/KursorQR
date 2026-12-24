@@ -13,7 +13,7 @@ class GdprPolicyDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     return ClayDialog(
       width: 640,
-      title: 'GDPR Privacy & Cookie Transparency',
+      title: 'Privacy & Cookies',
       subtitle: 'Privacy by architecture — zero cookies, zero IP logging.',
       headerIcon: const ClayAssetIcon(
         asset: 'assets/clay/icon_shield.png',
@@ -60,7 +60,7 @@ class GdprPolicyDialog extends StatelessWidget {
             bullets: [
               'Zero cookies, zero localStorage, zero sessionStorage, and zero IndexedDB writes.',
               'Zero IP addresses, zero device fingerprints, and zero User-Agent strings are stored.',
-              'OS detection (iOS vs. Android vs. Web) executes ephemerally in memory solely to choose the correct App Store, Play Store, or web destination.',
+              'OS detection (iOS vs. Android vs. Web) executes ephemerally in memory solely to choose the correct iOS App Store, Google Play, or Web fallback Destination.',
               'Only three anonymous aggregate integer counters are incremented: totalScans, iosScans, and androidScans.',
               'Referrer-Policy is set to "no-referrer" so redirect handoffs never leak scan origin details.',
             ],
@@ -69,17 +69,17 @@ class GdprPolicyDialog extends StatelessWidget {
             title: '2. For KursorQR Account Holders (kursorqr.web.app)',
             bullets: [
               'Strictly Necessary Session Storage (ePrivacy Art. 5(3) exempt): When you sign in, Firebase Authentication uses essential browser session storage solely to keep you logged into your dashboard.',
-              'Data Stored in EU Cloud Firestore (eur3): Your Firebase user ID, your dynamic QR slugs and URLs, optional QR visual styling (colors, gradient, built-in icon ID), and anonymous scan counters.',
-              'Custom Uploaded Logos: Processed 100% locally in your browser memory to generate PNG exports — never uploaded to our servers or Cloud Storage.',
+              'Data Stored in EU Cloud Firestore (eur3): Your Firebase user ID, your QR Link Slugs and Destinations, optional QR Style settings (colors, gradient, Center Icon ID), and anonymous scan counters.',
+              'Local Logos: Processed 100% locally in your browser memory to generate PNG exports — never uploaded to our servers or Cloud Storage.',
               'Sub-processor: Google Firebase (Hosting, Authentication, EU Cloud Firestore).',
             ],
           ),
           _PolicySection(
             title: '3. Your GDPR Rights (Articles 15–20)',
             bullets: [
-              'Right of Access & Portability (Art. 15 & 20): Export all your account QR links, styles, and anonymous counters anytime as JSON from Account & Privacy Settings.',
-              'Right to Rectification (Art. 16): Edit or pause any QR destination immediately from your dashboard.',
-              'Right to Erasure (Art. 17): Permanently delete individual QR codes or wipe your entire account, quota ledger, and all links in one click from Account & Privacy Settings.',
+              'Right of Access & Portability (Art. 15 & 20): Export all your account QR Links, QR Styles, and anonymous counters anytime as JSON from Account & Privacy.',
+              'Right to Rectification (Art. 16): Edit or pause any QR Link Destination immediately from your dashboard.',
+              'Right to Erasure (Art. 17): Permanently delete individual QR Links or erase your entire account and all QR Links in one click from Account & Privacy.',
             ],
           ),
         ],

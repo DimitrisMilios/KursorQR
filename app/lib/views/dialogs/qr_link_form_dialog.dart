@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
@@ -9,16 +10,14 @@ import '../../widgets/clay/clay.dart';
 import '../../widgets/shared/brand_icons.dart';
 import '../../widgets/shared/clay_asset_icon.dart';
 
-/// Claymorphism modal form to create or edit a dynamic QR link, strictly bound
-/// to [QrLinkFormViewModel].
+/// Claymorphism modal form to create or edit a QR Link, strictly bound to
+/// [QrLinkFormViewModel] with narrow [Selector] rebuild scoping.
 class QrLinkFormDialog extends StatefulWidget {
   const QrLinkFormDialog({
     super.key,
-    required this.dashboardViewModel,
     this.existing,
   });
 
-  final DashboardViewModel dashboardViewModel;
   final QrLink? existing;
 
   @override
@@ -37,7 +36,7 @@ class _QrLinkFormDialogState extends State<QrLinkFormDialog> {
   void initState() {
     super.initState();
     _vm = QrLinkFormViewModel(
-      dashboardViewModel: widget.dashboardViewModel,
+      dashboardViewModel: context.read<DashboardViewModel>(),
       existing: widget.existing,
     );
     _slugController = TextEditingController(text: _vm.slug);
@@ -72,89 +71,110 @@ class _QrLinkFormDialogState extends State<QrLinkFormDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: _vm,
-      builder: (context, _) {
-        return ClayDialog(
-          width: 540,
-          title: _vm.isEditing ? 'Edit dynamic QR link' : 'New dynamic QR link',
-          subtitle: _vm.isEditing
-              ? 'Update destinations anytime without reprinting.'
-              : 'Set a short slug and optional store redirects.',
-          headerIcon: const ClayAssetIcon(
-            asset: 'assets/clay/icon_link.png',
-            fallbackIcon: Icons.link_rounded,
-            size: 32,
-          ),
-          actions: [
-            ClayButton.text(
+    final isEditing = widget.existing != null;
+
+    return ChangeNotifierProvider<QrLinkFormViewModel>.value(
+      value: _vm,
+      child: ClayDialog(
+        width: 540,
+        title: isEditing ? 'Edit QR Link' : 'New QR Link',
+        subtitle: isEditing
+            ? 'Update Destinations anytime without reprinting.'
+            : 'Set a permanent Slug and optional app store Destinations.',
+        headerIcon: const ClayAssetIcon(
+          asset: 'assets/clay/icon_link.png',
+          fallbackIcon: Icons.link_rounded,
+          size: 32,
+        ),
+        actions: [
+          Selector<QrLinkFormViewModel, bool>(
+            selector: (_, vm) => vm.isSaving,
+            builder: (context, isSaving, _) => ClayButton.text(
               label: 'Cancel',
-              onPressed: _vm.isSaving ? null : () => Navigator.of(context).pop(),
+              onPressed: isSaving ? null : () => Navigator.of(context).pop(),
             ),
-            ClayButton.primary(
-              label: _vm.isEditing ? 'Save changes' : 'Create link',
+          ),
+          Selector<QrLinkFormViewModel, bool>(
+            selector: (_, vm) => vm.isSaving,
+            builder: (context, isSaving, _) => ClayButton.primary(
+              label: isEditing ? 'Save changes' : 'Create QR Link',
               busyLabel: 'Saving...',
-              busy: _vm.isSaving,
-              onPressed: _vm.isSaving ? null : _save,
+              busy: isSaving,
+              onPressed: isSaving ? null : _save,
             ),
-          ],
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (_vm.submitError != null) ...[
-                ClayWell.coral(
-                  padding: const EdgeInsets.all(14),
-                  child: Text(
-                    _vm.submitError!,
-                    style: const TextStyle(
-                      color: AppColors.coralDeep,
-                      fontSize: AppDimensions.fontBody,
-                      fontWeight: FontWeight.w700,
+          ),
+        ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Selector<QrLinkFormViewModel, String?>(
+              selector: (_, vm) => vm.submitError,
+              builder: (context, submitError, _) {
+                if (submitError == null) return const SizedBox.shrink();
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: ClayWell.coral(
+                    padding: const EdgeInsets.all(14),
+                    child: Text(
+                      submitError,
+                      style: const TextStyle(
+                        color: AppColors.coralDeep,
+                        fontSize: AppDimensions.fontBody,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 16),
-              ],
-              ClayField(
+                );
+              },
+            ),
+            Selector<QrLinkFormViewModel, String?>(
+              selector: (_, vm) => vm.slugError,
+              builder: (context, slugError, _) => ClayField(
                 controller: _slugController,
-                enabled: !_vm.isEditing,
-                label: 'Short link slug',
+                enabled: !isEditing,
+                label: 'Slug',
                 hint: 'my-app',
                 prefixText: 'kursorqr.web.app/r/',
                 monospace: true,
-                errorText: _vm.slugError,
-                helperText: _vm.isEditing
+                errorText: slugError,
+                helperText: isEditing
                     ? 'Slug is permanent so printed QR codes never break.'
-                    : 'Lowercase a-z, 0-9, "-" or "_" (1-64 chars).',
+                    : 'Lowercase a-z, 0-9, "-" or "_" (3-48 chars).',
                 onChanged: _vm.setSlug,
-                suffix: _vm.isEditing
+                suffix: isEditing
                     ? null
                     : ClayIconButton(
                         icon: Icons.shuffle_rounded,
-                        tooltip: 'Generate random slug',
+                        tooltip: 'Generate random Slug',
                         flat: true,
                         size: 32,
                         iconSize: 18,
                         onPressed: _shuffleSlug,
                       ),
               ),
-              const SizedBox(height: 16),
-              ClayField(
+            ),
+            const SizedBox(height: 16),
+            Selector<QrLinkFormViewModel, String?>(
+              selector: (_, vm) => vm.titleError,
+              builder: (context, titleError, _) => ClayField(
                 controller: _titleController,
-                label: 'Campaign / link name',
+                label: 'QR Link name',
                 hint: 'App Store launch poster',
                 maxLength: 120,
-                errorText: _vm.titleError,
+                errorText: titleError,
                 onChanged: _vm.setTitle,
               ),
-              const SizedBox(height: 16),
-              ClayField(
+            ),
+            const SizedBox(height: 16),
+            Selector<QrLinkFormViewModel, String?>(
+              selector: (_, vm) => vm.webUrlError,
+              builder: (context, webUrlError, _) => ClayField(
                 controller: _webUrlController,
-                label: 'Fallback web URL (required)',
+                label: 'Web fallback Destination (required)',
                 hint: 'https://yourdomain.com/download',
                 keyboardType: TextInputType.url,
-                errorText: _vm.webUrlError,
+                errorText: webUrlError,
                 onChanged: _vm.setWebUrl,
                 prefix: const Icon(
                   Icons.language_rounded,
@@ -162,13 +182,16 @@ class _QrLinkFormDialogState extends State<QrLinkFormDialog> {
                   color: AppColors.textMuted,
                 ),
               ),
-              const SizedBox(height: 16),
-              ClayField(
+            ),
+            const SizedBox(height: 16),
+            Selector<QrLinkFormViewModel, String?>(
+              selector: (_, vm) => vm.iosUrlError,
+              builder: (context, iosUrlError, _) => ClayField(
                 controller: _iosUrlController,
-                label: 'iOS App Store URL (optional)',
+                label: 'iOS App Store Destination (optional)',
                 hint: 'https://apps.apple.com/app/id000000000',
                 keyboardType: TextInputType.url,
-                errorText: _vm.iosUrlError,
+                errorText: iosUrlError,
                 onChanged: _vm.setIosUrl,
                 prefix: const Center(
                   widthFactor: 1,
@@ -179,13 +202,16 @@ class _QrLinkFormDialogState extends State<QrLinkFormDialog> {
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
-              ClayField(
+            ),
+            const SizedBox(height: 16),
+            Selector<QrLinkFormViewModel, String?>(
+              selector: (_, vm) => vm.androidUrlError,
+              builder: (context, androidUrlError, _) => ClayField(
                 controller: _androidUrlController,
-                label: 'Android Play Store URL (optional)',
+                label: 'Google Play Destination (optional)',
                 hint: 'https://play.google.com/store/apps/details?id=com.example.app',
                 keyboardType: TextInputType.url,
-                errorText: _vm.androidUrlError,
+                errorText: androidUrlError,
                 onChanged: _vm.setAndroidUrl,
                 prefix: const Center(
                   widthFactor: 1,
@@ -197,20 +223,24 @@ class _QrLinkFormDialogState extends State<QrLinkFormDialog> {
                   ),
                 ),
               ),
-              const SizedBox(height: 18),
-              ClayWell(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                child: ClayToggle(
-                  value: _vm.isActive,
+            ),
+            const SizedBox(height: 18),
+            ClayWell(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Selector<QrLinkFormViewModel, bool>(
+                selector: (_, vm) => vm.isActive,
+                builder: (context, isActive, _) => ClayToggle(
+                  value: isActive,
                   label: 'Active',
-                  subtitle: 'Turn off to pause redirects without deleting the QR.',
+                  subtitle:
+                      'Turn off to set Link Status to Paused without deleting the QR Link.',
                   onChanged: _vm.setActive,
                 ),
               ),
-            ],
-          ),
-        );
-      },
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

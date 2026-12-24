@@ -18,15 +18,15 @@ class LandingFeaturesSection extends StatelessWidget {
         title: 'Smart store routing',
         description:
             'One QR code detects iOS, Android, or desktop in memory and sends '
-            'scanners straight to the App Store, Google Play, or your site.',
+            'scanners straight to the iOS App Store, Google Play, or your Web fallback Destination.',
       ),
       _FeatureSpec(
         asset: 'assets/clay/feature_studio.png',
         fallbackIcon: Icons.palette_outlined,
         title: 'Gradients & local logos',
         description:
-            'Design codes with two-color linear gradients, 16 built-in vector '
-            'icons, or your own PNG logo — exported up to 2048 px locally.',
+            'Design QR Styles with two-color linear gradients, 16 Center Icons, '
+            'or your own Local Logo — exported up to 2048 px in your browser.',
       ),
       _FeatureSpec(
         asset: 'assets/clay/feature_gdpr.png',

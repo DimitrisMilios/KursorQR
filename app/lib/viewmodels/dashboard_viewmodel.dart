@@ -37,6 +37,9 @@ class DashboardViewModel extends ChangeNotifier {
   final String ownerEmail;
 
   List<QrLink> _links = const [];
+  List<QrLink>? _cachedFilteredLinks;
+  List<QrLink>? _cachedFilteredSource;
+  String? _cachedFilteredQuery;
   String _searchQuery = '';
   bool _isLoading = false;
   bool _hasLoadedOnce = false;
@@ -74,14 +77,25 @@ class DashboardViewModel extends ChangeNotifier {
 
   List<QrLink> get filteredLinks {
     final q = _searchQuery.trim().toLowerCase();
-    if (q.isEmpty) return _links;
-    return _links.where((link) {
-      return link.slug.toLowerCase().contains(q) ||
-          link.title.toLowerCase().contains(q) ||
-          link.webUrl.toLowerCase().contains(q) ||
-          link.iosUrl.toLowerCase().contains(q) ||
-          link.androidUrl.toLowerCase().contains(q);
-    }).toList();
+    final cached = _cachedFilteredLinks;
+    if (cached != null &&
+        identical(_cachedFilteredSource, _links) &&
+        _cachedFilteredQuery == q) {
+      return cached;
+    }
+    final result = q.isEmpty
+        ? _links
+        : _links.where((link) {
+            return link.slug.toLowerCase().contains(q) ||
+                link.title.toLowerCase().contains(q) ||
+                link.webUrl.toLowerCase().contains(q) ||
+                link.iosUrl.toLowerCase().contains(q) ||
+                link.androidUrl.toLowerCase().contains(q);
+          }).toList();
+    _cachedFilteredSource = _links;
+    _cachedFilteredQuery = q;
+    _cachedFilteredLinks = result;
+    return result;
   }
 
   void setSearchQuery(String query) {
@@ -120,7 +134,7 @@ class DashboardViewModel extends ChangeNotifier {
       _lastRefreshedAt = _clock();
       return true;
     } catch (e) {
-      _errorMessage = 'Could not load your QR links: $e';
+      _errorMessage = 'Could not load your QR Links: $e';
       return false;
     } finally {
       _isLoading = false;
@@ -174,7 +188,7 @@ class DashboardViewModel extends ChangeNotifier {
         iosUrl: iosUrl.trim(),
         androidUrl: androidUrl.trim(),
         isActive: isActive,
-        updatedAt: DateTime.now(),
+        updatedAt: _clock(),
       );
     }).toList();
     notifyListeners();
@@ -187,7 +201,7 @@ class DashboardViewModel extends ChangeNotifier {
     await _repository.saveDesign(slug: slug, design: design);
     _links = _links.map((link) {
       if (link.slug != slug) return link;
-      return link.copyWith(design: design, updatedAt: DateTime.now());
+      return link.copyWith(design: design, updatedAt: _clock());
     }).toList();
     notifyListeners();
   }
@@ -201,7 +215,7 @@ class DashboardViewModel extends ChangeNotifier {
   /// GDPR Art. 20 Right to Data Portability: exports all account QR data as JSON.
   void exportMyDataAsJson() {
     final payload = {
-      'exportedAt': DateTime.now().toUtc().toIso8601String(),
+      'exportedAt': _clock().toUtc().toIso8601String(),
       'platform': AppConfig.appName,
       'gdprNotice':
           'Contains only account-owned QR routing configs and anonymous aggregate scan counters. Zero scanner PII is ever collected.',

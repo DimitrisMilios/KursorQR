@@ -7,7 +7,7 @@ import '../../models/qr_link.dart';
 import '../../widgets/clay/clay.dart';
 import '../../widgets/shared/brand_icons.dart';
 
-/// Tactile clay card for a single dynamic QR link.
+/// Tactile clay card for a single QR Link.
 class QrLinkClayCard extends StatelessWidget {
   const QrLinkClayCard({
     super.key,
@@ -136,7 +136,7 @@ class QrLinkClayCard extends StatelessWidget {
                   ),
                   ClayIconButton(
                     icon: Icons.delete_outline_rounded,
-                    tooltip: 'Delete link and free slot',
+                    tooltip: 'Delete QR Link',
                     danger: true,
                     size: 36,
                     iconSize: 18,
@@ -149,7 +149,7 @@ class QrLinkClayCard extends StatelessWidget {
           ),
           const SizedBox(height: 16),
 
-          // Interactive copyable short URL well
+          // Interactive copyable Redirect URL well
           ClayPressable(
             onTap: onCopyUrl,
             builder: (context, hover, press, _) {
@@ -194,7 +194,7 @@ class QrLinkClayCard extends StatelessWidget {
           ),
           const SizedBox(height: 14),
 
-          // Route destinations
+          // Route Destinations
           Wrap(
             spacing: 18,
             runSpacing: 6,

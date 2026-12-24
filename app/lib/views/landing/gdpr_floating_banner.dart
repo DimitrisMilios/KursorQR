@@ -90,7 +90,7 @@ class _GdprFloatingBannerState extends State<GdprFloatingBanner>
       mainAxisSize: MainAxisSize.min,
       children: [
         ClayButton.text(
-          label: 'Privacy & cookies',
+          label: 'Privacy & Cookies',
           size: ClayButtonSize.compact,
           onPressed: widget.onOpenPolicy,
         ),
