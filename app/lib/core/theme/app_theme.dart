@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../constants/app_colors.dart';
 import '../constants/app_dimensions.dart';
-import '../../widgets/clay/clay_decoration.dart';
 
 /// Claymorphism theme factory for KursorQR.
 ///
@@ -115,12 +114,9 @@ class AppTheme {
       ),
       tooltipTheme: TooltipThemeData(
         decoration: tooltipDecoration ??
-            const ClayDecoration(
+            BoxDecoration(
               color: AppColors.clay,
-              radius: AppDimensions.radiusClaySm,
-              depth: 3,
-              lift: 8,
-              shadowOpacity: 0.18,
+              borderRadius: BorderRadius.circular(AppDimensions.radiusClaySm),
             ),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         margin: const EdgeInsets.all(8),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'core/constants/app_colors.dart';
+import 'core/constants/app_dimensions.dart';
 import 'core/theme/app_theme.dart';
 import 'repositories/auth_repository.dart';
 import 'repositories/qr_link_repository.dart';
@@ -54,7 +55,15 @@ class KursorQrApp extends StatelessWidget {
     return MaterialApp(
       title: 'KursorQR — Free GDPR-Compliant Dynamic QR Codes',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(),
+      theme: AppTheme.light(
+        tooltipDecoration: const ClayDecoration(
+          color: AppColors.clay,
+          radius: AppDimensions.radiusClaySm,
+          depth: 3,
+          lift: 8,
+          shadowOpacity: 0.18,
+        ),
+      ),
       builder: (context, child) => ClayMotionScope.fromMediaQuery(
         child: child ?? const SizedBox.shrink(),
       ),
