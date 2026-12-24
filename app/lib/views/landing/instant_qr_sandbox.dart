@@ -16,11 +16,9 @@ import '../qr_studio/qr_preview_stage.dart';
 class InstantQrSandbox extends StatefulWidget {
   const InstantQrSandbox({
     super.key,
-    required this.sandboxVm,
     required this.onMakeDynamic,
   });
 
-  final QrStudioViewModel sandboxVm;
   final VoidCallback onMakeDynamic;
 
   @override
@@ -33,10 +31,12 @@ class _InstantQrSandboxState extends State<InstantQrSandbox> {
   late final TextEditingController _urlController;
   Timer? _urlDebounce;
 
+  QrStudioViewModel get _sandboxVm => context.read<QrStudioViewModel>();
+
   @override
   void initState() {
     super.initState();
-    _urlController = TextEditingController(text: widget.sandboxVm.data);
+    _urlController = TextEditingController(text: _sandboxVm.data);
   }
 
   @override
@@ -50,27 +50,26 @@ class _InstantQrSandboxState extends State<InstantQrSandbox> {
     _urlDebounce?.cancel();
     _urlDebounce = Timer(_urlDebounceDuration, () {
       if (mounted) {
-        widget.sandboxVm.updateData(value);
+        _sandboxVm.updateData(value);
       }
     });
   }
 
   Future<void> _downloadPng() async {
     _urlDebounce?.cancel();
-    widget.sandboxVm.updateData(_urlController.text);
-    final fileName = await widget.sandboxVm.downloadPng();
+    final vm = _sandboxVm;
+    vm.updateData(_urlController.text);
+    final fileName = await vm.downloadPng();
     if (fileName != null && mounted) {
       ClayToast.show(context, 'Downloaded $fileName');
-    } else if (widget.sandboxVm.statusError != null && mounted) {
-      ClayToast.show(context, widget.sandboxVm.statusError!, error: true);
+    } else if (vm.statusError != null && mounted) {
+      ClayToast.show(context, vm.statusError!, error: true);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider<QrStudioViewModel>.value(
-      value: widget.sandboxVm,
-      child: ClayPanel(
+    return ClayPanel(
         radius: AppDimensions.radiusClayXl,
         padding: const EdgeInsets.all(30),
         child: Column(
@@ -223,7 +222,6 @@ class _InstantQrSandboxState extends State<InstantQrSandbox> {
             ),
           ],
         ),
-      ),
     );
   }
 }

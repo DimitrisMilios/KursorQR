@@ -150,47 +150,55 @@ class QrLinkClayCard extends StatelessWidget {
           const SizedBox(height: 16),
 
           // Interactive copyable Redirect URL well
-          ClayPressable(
-            onTap: onCopyUrl,
-            builder: (context, hover, press, _) {
-              final h = hover.clamp(0.0, 1.0);
-              return ClayWell(
-                color: Color.lerp(AppColors.clayDeep, AppColors.mint, 0.45 * h)!,
-                radius: AppDimensions.radiusClaySm,
-                depth: 4,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.link_rounded,
-                      size: 16,
-                      color: AppColors.primary,
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        link.redirectUrl,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontFamily: 'monospace',
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.primaryDeep,
-                        ),
+          RepaintBoundary(
+            child: ClayPressable(
+              onTap: onCopyUrl,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.link_rounded,
+                    size: 16,
+                    color: AppColors.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      link.redirectUrl,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primaryDeep,
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    const Icon(
-                      Icons.copy_rounded,
-                      size: 15,
-                      color: AppColors.primary,
+                  ),
+                  const SizedBox(width: 10),
+                  const Icon(
+                    Icons.copy_rounded,
+                    size: 15,
+                    color: AppColors.primary,
+                  ),
+                ],
+              ),
+              builder: (context, hover, press, child) {
+                final scale = 1 - 0.015 * press.clamp(0.0, 1.0);
+                return Transform.scale(
+                  scale: scale,
+                  child: ClayWell(
+                    color: hover > 0.5 ? AppColors.mint : AppColors.clayDeep,
+                    radius: AppDimensions.radiusClaySm,
+                    depth: 4,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
                     ),
-                  ],
-                ),
-              );
-            },
+                    child: child!,
+                  ),
+                );
+              },
+            ),
           ),
           const SizedBox(height: 14),
 

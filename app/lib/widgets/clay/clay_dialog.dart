@@ -29,7 +29,7 @@ Future<T?> showClayDialog<T>({
     barrierLabel: 'Dismiss',
     barrierColor: AppColors.sandDeep.withValues(alpha: 0.65),
     transitionDuration:
-        motion.enabled ? const Duration(milliseconds: 130) : Duration.zero,
+        motion.enabled ? ClayDurations.modal : Duration.zero,
     pageBuilder: (context, animation, secondary) =>
         SafeArea(child: Center(child: builder(context))),
     transitionBuilder: (context, animation, secondary, child) {

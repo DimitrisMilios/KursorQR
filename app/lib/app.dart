@@ -22,7 +22,6 @@ import 'widgets/shared/ambient_background.dart';
 typedef _AuthRouteKey = ({
   bool isInitializing,
   String? uid,
-  String email,
   bool emailVerified,
 });
 
@@ -181,7 +180,6 @@ class _AuthRouteGate extends StatelessWidget {
       selector: (_, vm) => (
         isInitializing: vm.isInitializing,
         uid: vm.user?.uid,
-        email: vm.user?.email ?? 'My Account',
         emailVerified: vm.user?.emailVerified ?? false,
       ),
       builder: (context, routeKey, _) {
@@ -215,7 +213,7 @@ class _AuthRouteGate extends StatelessWidget {
             fileDownloadService: ctx.read<FileDownloadService>(),
             clock: clock,
             ownerId: uid,
-            ownerEmail: routeKey.email,
+            ownerEmail: ctx.read<AuthViewModel>().user?.email ?? 'My Account',
           ),
           child: const DashboardScreen(),
         );

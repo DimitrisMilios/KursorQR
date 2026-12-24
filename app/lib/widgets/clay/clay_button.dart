@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
+import '../../core/motion/clay_motion.dart';
 import 'clay_decoration.dart';
 import 'clay_pressable.dart';
 
@@ -190,7 +191,7 @@ class ClayButton extends StatelessWidget {
     final decoration = _decoration(muted: muted);
 
     final labelWidget = AnimatedSwitcher(
-      duration: const Duration(milliseconds: 120),
+      duration: ClayDurations.labelSwitch,
       child: Text(
         busy ? (busyLabel ?? label) : label,
         key: ValueKey(busy),

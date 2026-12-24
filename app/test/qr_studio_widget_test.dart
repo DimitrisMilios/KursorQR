@@ -135,6 +135,7 @@ void main() {
       await tester.pumpWidget(
         MultiProvider(
           providers: [
+            Provider<QrRenderService>.value(value: render),
             Provider<FileDownloadService>.value(value: _FakeDownloadService()),
             Provider<LocalImagePickerService>.value(value: picker),
           ],
@@ -145,7 +146,6 @@ void main() {
                   link: _sampleLink(
                     design: const QrDesignConfig(iconId: 'web'),
                   ),
-                  renderService: render,
                   onSaveDesign: (_) async {},
                 ),
               ),
@@ -190,15 +190,23 @@ void main() {
       final render = _TestQrRenderService()..badgeCompleter = badgeCompleter;
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: QrStudioDialog(
-                link: _sampleLink(
-                  design: const QrDesignConfig(iconId: 'web'),
+        MultiProvider(
+          providers: [
+            Provider<QrRenderService>.value(value: render),
+            Provider<FileDownloadService>.value(value: _FakeDownloadService()),
+            Provider<LocalImagePickerService>.value(
+              value: _FakePickerService(),
+            ),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: QrStudioDialog(
+                  link: _sampleLink(
+                    design: const QrDesignConfig(iconId: 'web'),
+                  ),
+                  onSaveDesign: (_) async {},
                 ),
-                renderService: render,
-                onSaveDesign: (_) async {},
               ),
             ),
           ),
@@ -241,6 +249,7 @@ void main() {
       await tester.pumpWidget(
         MultiProvider(
           providers: [
+            Provider<QrRenderService>.value(value: render),
             Provider<FileDownloadService>.value(value: downloader),
             Provider<LocalImagePickerService>.value(
               value: _FakePickerService(),
@@ -251,7 +260,6 @@ void main() {
               body: SingleChildScrollView(
                 child: QrStudioDialog(
                   link: _sampleLink(),
-                  renderService: render,
                   onSaveDesign: (_) async {},
                 ),
               ),
@@ -323,12 +331,14 @@ void main() {
       addTearDown(vm.dispose);
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: InstantQrSandbox(
-                sandboxVm: vm,
-                onMakeDynamic: () {},
+        ChangeNotifierProvider<QrStudioViewModel>.value(
+          value: vm,
+          child: MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: InstantQrSandbox(
+                  onMakeDynamic: () {},
+                ),
               ),
             ),
           ),
@@ -375,12 +385,14 @@ void main() {
       vm.addListener(() => notifications += 1);
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: InstantQrSandbox(
-                sandboxVm: vm,
-                onMakeDynamic: () {},
+        ChangeNotifierProvider<QrStudioViewModel>.value(
+          value: vm,
+          child: MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: InstantQrSandbox(
+                  onMakeDynamic: () {},
+                ),
               ),
             ),
           ),

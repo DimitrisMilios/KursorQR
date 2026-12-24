@@ -41,21 +41,18 @@ class ClayPressable extends StatefulWidget {
 
 class _ClayPressableState extends State<ClayPressable>
     with TickerProviderStateMixin {
-  static const Duration _hoverDuration = Duration(milliseconds: 110);
-  static const Duration _pressDuration = Duration(milliseconds: 90);
-
   final _Tick _tick = _Tick();
   AnimationController? _hoverController;
   AnimationController? _pressController;
 
   AnimationController get _hover => _hoverController ??= AnimationController(
         vsync: this,
-        duration: _hoverDuration,
+        duration: ClayDurations.hover,
       )..addListener(_tick.ping);
 
   AnimationController get _press => _pressController ??= AnimationController(
         vsync: this,
-        duration: _pressDuration,
+        duration: ClayDurations.press,
       )..addListener(_tick.ping);
 
   @override
