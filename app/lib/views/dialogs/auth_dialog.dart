@@ -70,7 +70,7 @@ class _AuthDialogState extends State<AuthDialog> {
           subtitle: _formVm.isSignUp
               ? 'Includes ${AppConfig.maxQrLinksPerAccount} free dynamic QR links.'
               : 'Welcome back to your workspace.',
-          headerIcon: const BrandLogo(size: 36, radius: 10, hero: false),
+          headerIcon: const BrandLogo(size: 36, radius: 10),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,

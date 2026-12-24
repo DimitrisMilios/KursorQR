@@ -5,26 +5,22 @@ import '../../core/constants/app_dimensions.dart';
 import '../clay/clay_decoration.dart';
 import 'clay_asset_icon.dart';
 
-/// KursorQR 3D clay emblem seated inside a floating clay tile, Hero-tagged so
-/// it glides smoothly between the Landing and Dashboard navbars.
+/// KursorQR 3D clay emblem seated inside a floating clay tile.
 class BrandLogo extends StatelessWidget {
   const BrandLogo({
     super.key,
     this.size = 42,
     this.radius = AppDimensions.radiusMd,
-    this.hero = true,
   });
 
   static const String logoAsset = 'assets/clay/kursorqr_logo_3d.png';
-  static const String heroTag = 'kursorqr-brand-logo';
 
   final double size;
   final double radius;
-  final bool hero;
 
   @override
   Widget build(BuildContext context) {
-    final tile = Container(
+    return Container(
       width: size,
       height: size,
       padding: EdgeInsets.all(size * 0.08),
@@ -48,8 +44,5 @@ class BrandLogo extends StatelessWidget {
         semanticLabel: 'KursorQR logo',
       ),
     );
-
-    if (!hero) return tile;
-    return Hero(tag: heroTag, child: tile);
   }
 }
