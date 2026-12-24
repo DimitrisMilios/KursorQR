@@ -23,16 +23,7 @@ import 'quota_meter_panel.dart';
 /// Multi-tenant user dashboard strictly wired to [DashboardViewModel] and
 /// [AuthViewModel] with granular [Selector] rebuild scoping.
 class DashboardScreen extends StatefulWidget {
-  const DashboardScreen({
-    super.key,
-    required this.authViewModel,
-    required this.dashboardViewModel,
-    required this.renderService,
-  });
-
-  final AuthViewModel authViewModel;
-  final DashboardViewModel dashboardViewModel;
-  final QrRenderService renderService;
+  const DashboardScreen({super.key});
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -41,13 +32,15 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   final TextEditingController _searchController = TextEditingController();
 
-  DashboardViewModel get _vm => widget.dashboardViewModel;
+  DashboardViewModel get _vm => context.read<DashboardViewModel>();
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_vm.hasLoadedOnce) _vm.refresh(force: true);
+      if (!mounted) return;
+      final vm = _vm;
+      if (!vm.hasLoadedOnce) vm.refresh(force: true);
     });
   }
 
@@ -85,12 +78,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> _openQrStudio(QrLink link) async {
+    final vm = _vm;
+    final renderService = context.read<QrRenderService>();
     await showClayDialog<void>(
       context: context,
       builder: (_) => QrStudioDialog(
         link: link,
-        renderService: widget.renderService,
-        onSaveDesign: (design) => _vm.saveLinkDesign(
+        renderService: renderService,
+        onSaveDesign: (design) => vm.saveLinkDesign(
           slug: link.slug,
           design: design,
         ),
@@ -99,11 +94,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> _openAccountSettings() async {
+    final authVm = context.read<AuthViewModel>();
+    final dashVm = _vm;
     await showClayDialog<void>(
       context: context,
       builder: (_) => AccountSettingsDialog(
-        authViewModel: widget.authViewModel,
-        dashboardViewModel: _vm,
+        authViewModel: authVm,
+        dashboardViewModel: dashVm,
       ),
     );
   }
@@ -492,7 +489,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   onCreateLink: _openCreateOrEdit,
                   onOpenAccount: _openAccountSettings,
                   onOpenPrivacy: _openPrivacyPolicy,
-                  onSignOut: widget.authViewModel.signOut,
+                  onSignOut: context.read<AuthViewModel>().signOut,
                 ),
               ),
             ),

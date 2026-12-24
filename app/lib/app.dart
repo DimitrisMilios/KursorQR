@@ -6,6 +6,8 @@ import 'core/theme/app_theme.dart';
 import 'repositories/auth_repository.dart';
 import 'repositories/qr_link_repository.dart';
 import 'services/clipboard_service.dart';
+import 'services/file_download_service.dart';
+import 'services/local_image_picker_service.dart';
 import 'services/qr_render_service.dart';
 import 'viewmodels/auth_viewmodel.dart';
 import 'viewmodels/dashboard_viewmodel.dart';
@@ -16,16 +18,39 @@ import 'views/verify_email_screen.dart';
 import 'widgets/clay/clay.dart';
 import 'widgets/shared/ambient_background.dart';
 
+typedef _AuthRouteKey = ({
+  bool isInitializing,
+  String? uid,
+  String email,
+  bool emailVerified,
+});
+
 /// Root application widget wiring MVVM dependencies via [MultiProvider],
 /// exposing [ClayMotionScope] for reduced-motion support, and painting the
 /// warm claymorphism theme.
 class KursorQrApp extends StatelessWidget {
-  const KursorQrApp({super.key, this.initError});
+  const KursorQrApp({
+    super.key,
+    this.initError,
+    this.authRepository,
+    this.qrLinkRepository,
+    this.qrRenderService,
+    this.clipboardService,
+    this.fileDownloadService,
+    this.localImagePickerService,
+    this.clock,
+  });
 
   final String? initError;
+  final AuthRepository? authRepository;
+  final QrLinkRepository? qrLinkRepository;
+  final QrRenderService? qrRenderService;
+  final ClipboardService? clipboardService;
+  final FileDownloadService? fileDownloadService;
+  final LocalImagePickerService? localImagePickerService;
+  final DateTime Function()? clock;
 
-  @override
-  Widget build(BuildContext context) {
+  static Widget _buildMaterialApp({required Widget home}) {
     return MaterialApp(
       title: 'KursorQR — Free GDPR-Compliant Dynamic QR Codes',
       debugShowCheckedModeBanner: false,
@@ -33,15 +58,48 @@ class KursorQrApp extends StatelessWidget {
       builder: (context, child) => ClayMotionScope.fromMediaQuery(
         child: child ?? const SizedBox.shrink(),
       ),
-      home: initError != null
-          ? FirebaseInitErrorScreen(error: initError!)
-          : const _AppCompositionRoot(),
+      home: home,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (initError != null) {
+      return _buildMaterialApp(
+        home: FirebaseInitErrorScreen(error: initError!),
+      );
+    }
+
+    return _AppCompositionRoot(
+      authRepository: authRepository,
+      qrLinkRepository: qrLinkRepository,
+      qrRenderService: qrRenderService,
+      clipboardService: clipboardService,
+      fileDownloadService: fileDownloadService,
+      localImagePickerService: localImagePickerService,
+      clock: clock,
     );
   }
 }
 
 class _AppCompositionRoot extends StatefulWidget {
-  const _AppCompositionRoot();
+  const _AppCompositionRoot({
+    this.authRepository,
+    this.qrLinkRepository,
+    this.qrRenderService,
+    this.clipboardService,
+    this.fileDownloadService,
+    this.localImagePickerService,
+    this.clock,
+  });
+
+  final AuthRepository? authRepository;
+  final QrLinkRepository? qrLinkRepository;
+  final QrRenderService? qrRenderService;
+  final ClipboardService? clipboardService;
+  final FileDownloadService? fileDownloadService;
+  final LocalImagePickerService? localImagePickerService;
+  final DateTime Function()? clock;
 
   @override
   State<_AppCompositionRoot> createState() => _AppCompositionRootState();
@@ -52,15 +110,21 @@ class _AppCompositionRootState extends State<_AppCompositionRoot> {
   late final QrLinkRepository _qrLinkRepository;
   late final QrRenderService _qrRenderService;
   late final ClipboardService _clipboardService;
+  late final FileDownloadService _fileDownloadService;
+  late final LocalImagePickerService _localImagePickerService;
   late final AuthViewModel _authViewModel;
 
   @override
   void initState() {
     super.initState();
-    _authRepository = AuthRepository();
-    _qrLinkRepository = QrLinkRepository();
-    _qrRenderService = QrRenderService();
-    _clipboardService = const ClipboardService();
+    _authRepository = widget.authRepository ?? AuthRepository();
+    _qrLinkRepository = widget.qrLinkRepository ?? QrLinkRepository();
+    _qrRenderService = widget.qrRenderService ?? QrRenderService();
+    _clipboardService = widget.clipboardService ?? const ClipboardService();
+    _fileDownloadService =
+        widget.fileDownloadService ?? const FileDownloadService();
+    _localImagePickerService =
+        widget.localImagePickerService ?? const LocalImagePickerService();
     _authViewModel = AuthViewModel(
       authRepository: _authRepository,
       qrLinkRepository: _qrLinkRepository,
@@ -75,106 +139,78 @@ class _AppCompositionRootState extends State<_AppCompositionRoot> {
 
   @override
   Widget build(BuildContext context) {
+    // Wrap MaterialApp in MultiProvider so dialogs pushed onto the root
+    // Navigator (e.g. AuthDialog) can read repositories, services, and
+    // AuthViewModel directly without prop-drilling.
     return MultiProvider(
       providers: [
+        Provider<AuthRepository>.value(value: _authRepository),
         Provider<QrLinkRepository>.value(value: _qrLinkRepository),
         Provider<QrRenderService>.value(value: _qrRenderService),
         Provider<ClipboardService>.value(value: _clipboardService),
+        Provider<FileDownloadService>.value(value: _fileDownloadService),
+        Provider<LocalImagePickerService>.value(
+          value: _localImagePickerService,
+        ),
         ChangeNotifierProvider<AuthViewModel>.value(value: _authViewModel),
       ],
-      child: const _AuthRouteGate(),
+      child: KursorQrApp._buildMaterialApp(
+        home: _AuthRouteGate(clock: widget.clock),
+      ),
     );
   }
 }
 
-class _AuthRouteGate extends StatefulWidget {
-  const _AuthRouteGate();
+class _AuthRouteGate extends StatelessWidget {
+  const _AuthRouteGate({this.clock});
 
-  @override
-  State<_AuthRouteGate> createState() => _AuthRouteGateState();
-}
-
-class _AuthRouteGateState extends State<_AuthRouteGate> {
-  DashboardViewModel? _dashboardViewModel;
-  String? _activeDashboardUid;
-
-  @override
-  void dispose() {
-    _dashboardViewModel?.dispose();
-    super.dispose();
-  }
-
-  DashboardViewModel _ensureDashboardViewModel(
-    BuildContext context,
-    String uid,
-    String email,
-  ) {
-    if (_dashboardViewModel == null || _activeDashboardUid != uid) {
-      _dashboardViewModel?.dispose();
-      _activeDashboardUid = uid;
-      _dashboardViewModel = DashboardViewModel(
-        repository: context.read<QrLinkRepository>(),
-        clipboardService: context.read<ClipboardService>(),
-        ownerId: uid,
-        ownerEmail: email,
-      );
-    }
-    return _dashboardViewModel!;
-  }
-
-  void _clearDashboardIfNeeded() {
-    if (_dashboardViewModel != null) {
-      _dashboardViewModel?.dispose();
-      _dashboardViewModel = null;
-      _activeDashboardUid = null;
-    }
-  }
+  final DateTime Function()? clock;
 
   @override
   Widget build(BuildContext context) {
-    final authVm = context.watch<AuthViewModel>();
-    final renderService = context.read<QrRenderService>();
-
-    if (authVm.isInitializing) {
-      return const Scaffold(
-        body: AmbientBackground(
-          child: Center(
-            child: CircularProgressIndicator(
-              strokeWidth: 3.5,
-              color: AppColors.primary,
-            ),
-          ),
-        ),
-      );
-    }
-
-    final user = authVm.user;
-    if (user == null) {
-      _clearDashboardIfNeeded();
-      return LandingPage(
-        authViewModel: authVm,
-        renderService: renderService,
-      );
-    }
-
-    if (!user.emailVerified) {
-      _clearDashboardIfNeeded();
-      return VerifyEmailScreen(authViewModel: authVm);
-    }
-
-    final dashVm = _ensureDashboardViewModel(
-      context,
-      user.uid,
-      user.email ?? 'My Account',
-    );
-
-    return ChangeNotifierProvider<DashboardViewModel>.value(
-      value: dashVm,
-      child: DashboardScreen(
-        authViewModel: authVm,
-        dashboardViewModel: dashVm,
-        renderService: renderService,
+    return Selector<AuthViewModel, _AuthRouteKey>(
+      selector: (_, vm) => (
+        isInitializing: vm.isInitializing,
+        uid: vm.user?.uid,
+        email: vm.user?.email ?? 'My Account',
+        emailVerified: vm.user?.emailVerified ?? false,
       ),
+      builder: (context, routeKey, _) {
+        if (routeKey.isInitializing) {
+          return const Scaffold(
+            body: AmbientBackground(
+              child: Center(
+                child: CircularProgressIndicator(
+                  strokeWidth: 3.5,
+                  color: AppColors.primary,
+                ),
+              ),
+            ),
+          );
+        }
+
+        final uid = routeKey.uid;
+        if (uid == null) {
+          return const LandingPage();
+        }
+
+        if (!routeKey.emailVerified) {
+          return const VerifyEmailScreen();
+        }
+
+        return ChangeNotifierProvider<DashboardViewModel>(
+          key: ValueKey(uid),
+          create: (ctx) => DashboardViewModel(
+            repository: ctx.read<QrLinkRepository>(),
+            clipboardService: ctx.read<ClipboardService>(),
+            fileDownloadService: ctx.read<FileDownloadService>(),
+            clock: clock,
+            ownerId: uid,
+            ownerEmail: routeKey.email,
+          ),
+          child: const DashboardScreen(),
+        );
+      },
     );
   }
 }
