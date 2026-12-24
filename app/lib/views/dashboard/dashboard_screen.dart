@@ -347,10 +347,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                           SizedBox(
                                             width:
                                                 (constraints.maxWidth - 14) / 2,
-                                            child: ClayStagger(
-                                              index: i,
-                                              child: cards[i],
-                                            ),
+                                            child: cards[i],
                                           ),
                                       ],
                                     );
@@ -358,12 +355,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   return Row(
                                     children: [
                                       for (var i = 0; i < cards.length; i++) ...[
-                                        Expanded(
-                                          child: ClayStagger(
-                                            index: i,
-                                            child: cards[i],
-                                          ),
-                                        ),
+                                        Expanded(child: cards[i]),
                                         if (i < cards.length - 1)
                                           const SizedBox(width: 16),
                                       ],
@@ -452,20 +444,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   for (var i = 0;
                                       i < listState.$2.length;
                                       i++) ...[
-                                    ClayStagger(
-                                      index: i,
-                                      child: QrLinkClayCard(
-                                        link: listState.$2[i],
-                                        onCopyUrl: () =>
-                                            _copyRedirectUrl(listState.$2[i]),
-                                        onOpenStudio: () =>
-                                            _openQrStudio(listState.$2[i]),
-                                        onEdit: () => _openCreateOrEdit(
-                                          existing: listState.$2[i],
-                                        ),
-                                        onDelete: () =>
-                                            _confirmDelete(listState.$2[i]),
+                                    QrLinkClayCard(
+                                      link: listState.$2[i],
+                                      onCopyUrl: () =>
+                                          _copyRedirectUrl(listState.$2[i]),
+                                      onOpenStudio: () =>
+                                          _openQrStudio(listState.$2[i]),
+                                      onEdit: () => _openCreateOrEdit(
+                                        existing: listState.$2[i],
                                       ),
+                                      onDelete: () =>
+                                          _confirmDelete(listState.$2[i]),
                                     ),
                                     if (i < listState.$2.length - 1)
                                       const SizedBox(height: 16),

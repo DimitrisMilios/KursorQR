@@ -21,7 +21,6 @@ class ClayPanel extends StatelessWidget {
     this.height,
     this.alignment,
     this.clipBehavior = Clip.none,
-    this.ripple = false,
   });
 
   final Widget child;
@@ -35,7 +34,6 @@ class ClayPanel extends StatelessWidget {
   final double? height;
   final AlignmentGeometry? alignment;
   final Clip clipBehavior;
-  final bool ripple;
 
   @override
   Widget build(BuildContext context) {

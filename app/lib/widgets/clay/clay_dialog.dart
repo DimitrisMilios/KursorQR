@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
@@ -8,8 +6,8 @@ import '../../core/motion/clay_motion.dart';
 import 'clay_decoration.dart';
 import 'clay_icon_button.dart';
 
-/// Shows a clay modal dialog with a warm `sandDeep` barrier and bouncy spring
-/// entrance. Replaces every Material `showDialog`.
+/// Shows a clay modal dialog with a warm `sandDeep` barrier and a fast
+/// compositor fade/scale transition. Replaces every Material `showDialog`.
 Future<T?> showClayDialog<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -30,37 +28,29 @@ Future<T?> showClayDialog<T>({
     barrierDismissible: barrierDismissible,
     barrierLabel: 'Dismiss',
     barrierColor: AppColors.sandDeep.withValues(alpha: 0.65),
-    transitionDuration: motion.enabled
-        ? const Duration(milliseconds: 460)
-        : const Duration(milliseconds: 140),
+    transitionDuration:
+        motion.enabled ? const Duration(milliseconds: 130) : Duration.zero,
     pageBuilder: (context, animation, secondary) =>
         SafeArea(child: Center(child: builder(context))),
     transitionBuilder: (context, animation, secondary, child) {
-      final reverse = animation.status == AnimationStatus.reverse;
-      final spring = motion.enabled
-          ? ClaySpringCurve(
-              ClaySprings.bouncy,
-              settleDuration: const Duration(milliseconds: 460),
-            )
-          : Curves.easeOut;
-      final t = reverse
-          ? Curves.easeIn.transform(animation.value)
-          : spring.transform(animation.value);
-      final scale = reverse ? 0.96 + 0.04 * t : 0.92 + 0.08 * t;
-      final rise = reverse ? 0.0 : 24.0 * (1 - t);
-      return Opacity(
-        opacity: Curves.easeOut.transform(animation.value.clamp(0.0, 1.0)),
-        child: Transform.translate(
-          offset: Offset(0, rise),
-          child: Transform.scale(scale: scale, alignment: alignment, child: child),
-        ),
+      final isolated = RepaintBoundary(child: child);
+      if (!motion.enabled) return isolated;
+      final fade = animation.drive(CurveTween(curve: Curves.easeOut));
+      final scale = animation.drive(
+        Tween<double>(begin: 0.96, end: 1.0)
+            .chain(CurveTween(curve: Curves.easeOutCubic)),
+      );
+      return ScaleTransition(
+        scale: scale,
+        alignment: alignment,
+        child: FadeTransition(opacity: fade, child: isolated),
       );
     },
   );
 }
 
 /// Clay dialog panel with optional sunken header icon tile, title, subtitle,
-/// close button, staggered entrance, and right-aligned clay actions.
+/// close button, and right-aligned clay actions.
 class ClayDialog extends StatelessWidget {
   const ClayDialog({
     super.key,
@@ -89,7 +79,6 @@ class ClayDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final motion = ClayMotion.of(context);
     final screenSize = MediaQuery.sizeOf(context);
     final children = <Widget>[
       if (title != null)
@@ -173,109 +162,36 @@ class ClayDialog extends StatelessWidget {
         ),
     ];
 
-    return Material(
-      type: MaterialType.transparency,
-      child: Container(
-        width: width,
-        constraints: BoxConstraints(
-          maxWidth: screenSize.width - 32,
-          maxHeight: screenSize.height - 48,
+    return RepaintBoundary(
+      child: Material(
+        type: MaterialType.transparency,
+        child: Container(
+          width: width,
+          constraints: BoxConstraints(
+            maxWidth: screenSize.width - 32,
+            maxHeight: screenSize.height - 48,
+          ),
+          padding: padding,
+          decoration: const ClayDecoration(
+            color: AppColors.clay,
+            radius: AppDimensions.radiusClayLg,
+            depth: AppDimensions.clayDepth,
+            lift: 24,
+            shadowOpacity: 0.26,
+          ),
+          child: scrollable
+              ? SingleChildScrollView(child: _buildColumn(children))
+              : _buildColumn(children),
         ),
-        padding: padding,
-        decoration: const ClayDecoration(
-          color: AppColors.clay,
-          radius: AppDimensions.radiusClayLg,
-          depth: AppDimensions.clayDepth,
-          lift: 24,
-          shadowOpacity: 0.26,
-        ),
-        child: scrollable
-            ? SingleChildScrollView(
-                child: _buildColumn(children, motion),
-              )
-            : _buildColumn(children, motion),
       ),
     );
   }
 
-  Widget _buildColumn(List<Widget> children, ClayMotion motion) {
+  Widget _buildColumn(List<Widget> children) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var i = 0; i < children.length; i++)
-          ClayStagger(index: i, delay: motion.stagger, child: children[i]),
-      ],
-    );
-  }
-}
-
-/// Fades and gently rises a child in after `index * delay`.
-class ClayStagger extends StatefulWidget {
-  const ClayStagger({
-    super.key,
-    required this.child,
-    required this.index,
-    this.delay = ClayDurations.stagger,
-    this.rise = 12,
-  });
-
-  final Widget child;
-  final int index;
-  final Duration delay;
-  final double rise;
-
-  @override
-  State<ClayStagger> createState() => _ClayStaggerState();
-}
-
-class _ClayStaggerState extends State<ClayStagger>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c;
-  Timer? _delayTimer;
-
-  @override
-  void initState() {
-    super.initState();
-    _c = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 420),
-    );
-    final cappedIndex = widget.index.clamp(0, 8);
-    final delay = widget.delay * cappedIndex;
-    if (widget.delay == Duration.zero) {
-      _c.value = 1;
-    } else if (delay == Duration.zero) {
-      _c.forward();
-    } else {
-      _delayTimer = Timer(delay, () {
-        if (mounted) _c.forward();
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _delayTimer?.cancel();
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _c,
-      child: widget.child,
-      builder: (context, child) {
-        final t = ClaySpringCurve.gentle.transform(_c.value);
-        return Opacity(
-          opacity: _c.value.clamp(0.0, 1.0),
-          child: Transform.translate(
-            offset: Offset(0, widget.rise * (1 - t)),
-            child: child,
-          ),
-        );
-      },
+      children: children,
     );
   }
 }
