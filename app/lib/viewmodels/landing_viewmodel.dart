@@ -20,6 +20,7 @@ class LandingViewModel extends ChangeNotifier {
           fileDownloadService: fileDownloadService,
           localImagePickerService: localImagePickerService,
           data: defaultSandboxUrl,
+          defaultFallbackData: defaultSandboxUrl,
           initialDesign: const QrDesignConfig(
             useGradient: true,
             fgColor: AppColors.primaryDeep,
