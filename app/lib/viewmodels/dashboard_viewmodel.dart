@@ -7,7 +7,7 @@ import '../models/qr_design_config.dart';
 import '../models/qr_link.dart';
 import '../repositories/qr_link_repository.dart';
 import '../services/clipboard_service.dart';
-import '../services/file_downloader.dart';
+import '../services/file_download_service.dart';
 
 /// MVVM ViewModel for the authenticated user's multi-tenant QR workspace.
 /// Optimized for Spark Plan scale: fetches via on-demand `get()` + manual
@@ -18,9 +18,11 @@ class DashboardViewModel extends ChangeNotifier {
     required this.ownerId,
     required this.ownerEmail,
     ClipboardService clipboardService = const ClipboardService(),
+    FileDownloadService fileDownloadService = const FileDownloadService(),
     DateTime Function()? clock,
   })  : _repository = repository,
         _clipboardService = clipboardService,
+        _fileDownloadService = fileDownloadService,
         _clock = clock ?? DateTime.now;
 
   /// Minimum interval between manual Firestore refresh calls to protect the
@@ -29,6 +31,7 @@ class DashboardViewModel extends ChangeNotifier {
 
   final QrLinkRepository _repository;
   final ClipboardService _clipboardService;
+  final FileDownloadService _fileDownloadService;
   final DateTime Function() _clock;
   final String ownerId;
   final String ownerEmail;
@@ -213,7 +216,7 @@ class DashboardViewModel extends ChangeNotifier {
 
     const encoder = JsonEncoder.withIndent('  ');
     final bytes = Uint8List.fromList(utf8.encode(encoder.convert(payload)));
-    downloadBytes(
+    _fileDownloadService.downloadBytes(
       bytes: bytes,
       fileName: 'kursorqr-gdpr-export.json',
       mimeType: 'application/json;charset=utf-8',

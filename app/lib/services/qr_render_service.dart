@@ -4,9 +4,9 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:pretty_qr_code/pretty_qr_code.dart';
 
+import '../core/icons/brand_icon_painter.dart';
 import '../core/qr_icon_catalog.dart';
 import '../models/qr_design_config.dart';
-import '../widgets/shared/brand_icons.dart';
 
 /// Stateless/cached rendering service for PrettyQR linear gradients, built-in
 /// vector center icons, local custom logo badges, and high-res PNG exports.

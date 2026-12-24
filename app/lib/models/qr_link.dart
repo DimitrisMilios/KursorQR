@@ -1,4 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
 import '../core/app_config.dart';
@@ -96,27 +95,39 @@ class QrLink {
     };
   }
 
-  factory QrLink.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
-    final data = doc.data() ?? const <String, dynamic>{};
-    final designRaw = data['design'];
-    return QrLink(
-      slug: doc.id,
-      ownerId: (data['ownerId'] as String?) ?? '',
-      title: (data['title'] as String?)?.trim().isNotEmpty == true
-          ? (data['title'] as String).trim()
-          : doc.id,
-      webUrl: (data['webUrl'] as String?) ?? '',
-      iosUrl: (data['iosUrl'] as String?) ?? '',
-      androidUrl: (data['androidUrl'] as String?) ?? '',
-      isActive: (data['isActive'] as bool?) ?? true,
-      totalScans: (data['totalScans'] as num?)?.toInt() ?? 0,
-      iosScans: (data['iosScans'] as num?)?.toInt() ?? 0,
-      androidScans: (data['androidScans'] as num?)?.toInt() ?? 0,
-      design: designRaw is Map<String, dynamic>
-          ? QrDesignConfig.fromMap(designRaw)
-          : const QrDesignConfig(),
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
-      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
-    );
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is QrLink &&
+            other.slug == slug &&
+            other.ownerId == ownerId &&
+            other.title == title &&
+            other.webUrl == webUrl &&
+            other.iosUrl == iosUrl &&
+            other.androidUrl == androidUrl &&
+            other.isActive == isActive &&
+            other.totalScans == totalScans &&
+            other.iosScans == iosScans &&
+            other.androidScans == androidScans &&
+            other.design == design &&
+            other.createdAt == createdAt &&
+            other.updatedAt == updatedAt);
   }
+
+  @override
+  int get hashCode => Object.hash(
+        slug,
+        ownerId,
+        title,
+        webUrl,
+        iosUrl,
+        androidUrl,
+        isActive,
+        totalScans,
+        iosScans,
+        androidScans,
+        design,
+        createdAt,
+        updatedAt,
+      );
 }

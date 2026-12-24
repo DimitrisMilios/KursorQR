@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
+import '../models/auth_user.dart';
 import '../repositories/auth_repository.dart';
 import '../repositories/qr_link_repository.dart';
 
@@ -23,15 +23,15 @@ class AuthViewModel extends ChangeNotifier {
 
   final AuthRepository _authRepo;
   final QrLinkRepository _qrLinkRepo;
-  late final StreamSubscription<User?> _authSub;
+  late final StreamSubscription<AuthUser?> _authSub;
 
-  User? _user;
+  AuthUser? _user;
   bool _isInitializing = true;
   bool _isBusy = false;
   String? _errorMessage;
   String? _infoMessage;
 
-  User? get user => _user;
+  AuthUser? get user => _user;
   bool get isInitializing => _isInitializing;
   bool get isSignedIn => _user != null;
   bool get isEmailVerified => _user?.emailVerified ?? false;
@@ -127,13 +127,8 @@ class AuthViewModel extends ChangeNotifier {
     try {
       await action();
       return true;
-    } on FirebaseAuthException catch (e) {
-      if (e.code == 'requires-recent-login') {
-        _errorMessage =
-            'For security, please sign out and sign back in right before deleting your account.';
-      } else {
-        _errorMessage = e.message ?? 'Authentication error (${e.code}).';
-      }
+    } on AuthFailure catch (e) {
+      _errorMessage = e.message;
       return false;
     } catch (e) {
       _errorMessage = 'Operation failed: $e';

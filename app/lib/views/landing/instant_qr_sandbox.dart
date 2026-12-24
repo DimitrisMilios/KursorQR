@@ -8,6 +8,7 @@ import '../../models/qr_design_config.dart';
 import '../../viewmodels/landing_viewmodel.dart';
 import '../../viewmodels/qr_studio_viewmodel.dart';
 import '../../widgets/clay/clay.dart';
+import '../../widgets/shared/brand_icons.dart';
 import '../../widgets/shared/clay_asset_icon.dart';
 
 /// Public no-login instant QR Studio showcase built with tactile clay controls.

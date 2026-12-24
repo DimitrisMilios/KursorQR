@@ -9,6 +9,7 @@ import '../../models/qr_link.dart';
 import '../../services/qr_render_service.dart';
 import '../../viewmodels/qr_studio_viewmodel.dart';
 import '../../widgets/clay/clay.dart';
+import '../../widgets/shared/brand_icons.dart';
 import '../../widgets/shared/clay_asset_icon.dart';
 
 /// Claymorphism Branded QR Studio dialog featuring solid & linear gradients,
