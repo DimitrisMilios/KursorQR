@@ -40,6 +40,7 @@ class AuthViewModel extends ChangeNotifier {
   String? get infoMessage => _infoMessage;
 
   void clearMessages() {
+    if (_errorMessage == null && _infoMessage == null) return;
     _errorMessage = null;
     _infoMessage = null;
     notifyListeners();
