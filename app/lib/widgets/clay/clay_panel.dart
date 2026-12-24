@@ -4,7 +4,6 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
 import 'clay_container.dart';
 import 'clay_decoration.dart';
-import 'jelly_transform.dart';
 
 /// Large raised clay surface: navbars, showcase panels, dialogs, quota card.
 /// Wrapped in a [RepaintBoundary] so outer shadows stay cached on the GPU.
@@ -22,7 +21,6 @@ class ClayPanel extends StatelessWidget {
     this.height,
     this.alignment,
     this.clipBehavior = Clip.none,
-    this.ripple = false,
   });
 
   final Widget child;
@@ -36,11 +34,9 @@ class ClayPanel extends StatelessWidget {
   final double? height;
   final AlignmentGeometry? alignment;
   final Clip clipBehavior;
-  final bool ripple;
 
   @override
   Widget build(BuildContext context) {
-    final rippleTime = ripple ? JellyRipple.of(context) : -1.0;
     return RepaintBoundary(
       child: ClayContainer(
         width: width,
@@ -54,7 +50,6 @@ class ClayPanel extends StatelessWidget {
           radius: radius,
           lift: lift,
           depth: depth,
-          rippleTime: rippleTime,
         ),
         child: child,
       ),

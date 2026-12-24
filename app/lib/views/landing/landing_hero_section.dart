@@ -96,9 +96,9 @@ class _HeroCopy extends StatelessWidget {
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 500),
           child: const Text(
-            'Print a branded QR code once, then update destinations anytime. '
-            'Route iOS to the App Store, Android to Google Play, and desktop to '
-            'your site — free for ${AppConfig.maxQrLinksPerAccount} dynamic links, '
+            'Print a branded QR code once, then update Destinations anytime. '
+            'Route iOS to the iOS App Store, Android to Google Play, and desktop to '
+            'your Web fallback — free for ${AppConfig.maxQrLinksPerAccount} QR Links, '
             'open source, and zero tracking cookies.',
             style: TextStyle(
               color: AppColors.textSecondary,
@@ -119,11 +119,10 @@ class _HeroCopy extends StatelessWidget {
               label: 'Create free account',
               icon: Icons.arrow_forward_rounded,
               size: ClayButtonSize.large,
-              ripple: true,
               onPressed: onCreateAccount,
             ),
             ClayButton.text(
-              label: 'Try the studio',
+              label: 'Try Instant QR Studio',
               icon: Icons.arrow_downward_rounded,
               onPressed: onTrySandbox,
             ),

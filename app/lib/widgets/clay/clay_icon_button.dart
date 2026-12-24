@@ -1,15 +1,12 @@
-import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
 import 'clay_decoration.dart';
 import 'clay_pressable.dart';
-import 'jelly_transform.dart';
 
 /// Square or pill clay icon button. Replaces every Material [IconButton].
-class ClayIconButton extends StatefulWidget {
+class ClayIconButton extends StatelessWidget {
   const ClayIconButton({
     super.key,
     this.icon,
@@ -42,89 +39,78 @@ class ClayIconButton extends StatefulWidget {
   final bool busy;
 
   @override
-  State<ClayIconButton> createState() => _ClayIconButtonState();
-}
-
-class _ClayIconButtonState extends State<ClayIconButton> {
-  final _jelly = JellyController();
-  bool _wobbled = false;
-
-  @override
   Widget build(BuildContext context) {
-    final enabled = widget.onPressed != null && !widget.busy;
-    final baseColor = widget.iconColor ??
-        (widget.danger ? AppColors.coralDeep : AppColors.textPrimary);
+    final enabled = onPressed != null && !busy;
+    final muted = !enabled && !busy;
+    final baseColor = muted
+        ? AppColors.textMuted
+        : (iconColor ?? (danger ? AppColors.coralDeep : AppColors.textPrimary));
+
+    final raisedDecoration = ClayDecoration(
+      color: muted ? AppColors.clayDeep : color,
+      radius: radius,
+      depth: 4,
+      lift: 8,
+      shadowOpacity: muted ? 0 : 0.16,
+    );
+    final activeDecoration = ClayDecoration.well(
+      color: AppColors.clayDeep,
+      radius: radius,
+      depth: 4,
+    );
 
     Widget button = ClayPressable(
-      onTap: enabled ? widget.onPressed : null,
+      onTap: enabled ? onPressed : null,
       enabled: enabled,
-      jelly: _jelly,
       builder: (context, hover, press, _) {
-        final h = hover.clamp(0.0, 1.0);
-        final p = press.clamp(0.0, 1.0);
-        if (widget.image != null && h > 0.5 && !_wobbled) {
-          _wobbled = true;
-          _jelly.wobble(radians: 0.1);
-        } else if (h < 0.5) {
-          _wobbled = false;
-        }
+        final hovered = enabled && hover > 0.5;
+        final resolvedIconColor = active
+            ? AppColors.primary
+            : (hovered
+                ? (danger ? AppColors.coral : AppColors.primary)
+                : baseColor);
 
-        final ClayDecoration deco;
-        if (widget.active) {
-          deco = ClayDecoration.well(
-            color: AppColors.clayDeep,
-            radius: widget.radius,
-            depth: 4,
+        final Decoration deco;
+        if (active) {
+          deco = activeDecoration;
+        } else if (flat) {
+          deco = BoxDecoration(
+            borderRadius: BorderRadius.circular(radius),
+            color: hovered
+                ? (danger ? AppColors.coral : AppColors.mint)
+                    .withValues(alpha: 0.45)
+                : Colors.transparent,
           );
         } else {
-          final raised = ClayDecoration(
-            color: widget.color,
-            radius: widget.radius,
-            depth: 4,
-            lift: ui.lerpDouble(8, 12, h)!,
-            pressed: p,
-            shadowOpacity: 0.16,
-            edgeOpacity: 0.10,
-          );
-          deco = widget.flat
-              ? ClayDecoration.lerp(raised.hidden, raised, h)!
-              : raised;
+          deco = raisedDecoration;
         }
 
-        final iconColor = widget.active
-            ? AppColors.primary
-            : Color.lerp(
-                baseColor,
-                widget.danger ? AppColors.coral : AppColors.primary,
-                h * 0.6,
-              )!;
-
-        return Opacity(
-          opacity: enabled || widget.busy ? 1 : 0.45,
+        return Transform.scale(
+          scale: 1 - 0.05 * press.clamp(0, 1),
           child: Container(
-            width: widget.size,
-            height: widget.size,
+            width: size,
+            height: size,
             alignment: Alignment.center,
             decoration: deco,
-            child: widget.busy
+            child: busy
                 ? SizedBox(
-                    width: widget.iconSize * 0.85,
-                    height: widget.iconSize * 0.85,
+                    width: iconSize * 0.85,
+                    height: iconSize * 0.85,
                     child: CircularProgressIndicator(
                       strokeWidth: 2.2,
-                      color: iconColor,
+                      color: resolvedIconColor,
                     ),
                   )
-                : widget.image ??
-                    Icon(widget.icon, size: widget.iconSize, color: iconColor),
+                : image ??
+                    Icon(icon, size: iconSize, color: resolvedIconColor),
           ),
         );
       },
     );
 
-    if (widget.tooltip != null && widget.tooltip!.isNotEmpty) {
-      button = Tooltip(message: widget.tooltip!, child: button);
+    if (tooltip != null && tooltip!.isNotEmpty) {
+      button = Tooltip(message: tooltip!, child: button);
     }
-    return button;
+    return RepaintBoundary(child: button);
   }
 }

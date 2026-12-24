@@ -2,16 +2,25 @@ import 'package:flutter/material.dart';
 
 import '../core/constants/app_colors.dart';
 import '../models/qr_design_config.dart';
+import '../services/file_download_service.dart';
+import '../services/local_image_picker_service.dart';
 import '../services/qr_render_service.dart';
 import 'qr_studio_viewmodel.dart';
 
 /// MVVM ViewModel for the public Landing Page, managing the floating GDPR
 /// transparency banner and the instant no-login QR Studio sandbox.
 class LandingViewModel extends ChangeNotifier {
-  LandingViewModel({required QrRenderService renderService})
-      : sandboxViewModel = QrStudioViewModel(
+  LandingViewModel({
+    required QrRenderService renderService,
+    FileDownloadService fileDownloadService = const FileDownloadService(),
+    LocalImagePickerService localImagePickerService =
+        const LocalImagePickerService(),
+  }) : sandboxViewModel = QrStudioViewModel(
           renderService: renderService,
+          fileDownloadService: fileDownloadService,
+          localImagePickerService: localImagePickerService,
           data: defaultSandboxUrl,
+          defaultFallbackData: defaultSandboxUrl,
           initialDesign: const QrDesignConfig(
             useGradient: true,
             fgColor: AppColors.primaryDeep,

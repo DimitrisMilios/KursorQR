@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants/app_dimensions.dart';
+import '../../services/file_download_service.dart';
+import '../../services/local_image_picker_service.dart';
 import '../../services/qr_render_service.dart';
 import '../../viewmodels/auth_viewmodel.dart';
 import '../../viewmodels/landing_viewmodel.dart';
+import '../../viewmodels/qr_studio_viewmodel.dart';
 import '../../widgets/clay/clay.dart';
 import '../../widgets/shared/ambient_background.dart';
 import '../dialogs/auth_dialog.dart';
@@ -19,14 +22,7 @@ import 'landing_navbar.dart';
 /// Public landing page with a true floating clay navbar layered over the
 /// full-height scrollable content (so scrolled sections glide underneath).
 class LandingPage extends StatefulWidget {
-  const LandingPage({
-    super.key,
-    required this.authViewModel,
-    required this.renderService,
-  });
-
-  final AuthViewModel authViewModel;
-  final QrRenderService renderService;
+  const LandingPage({super.key});
 
   @override
   State<LandingPage> createState() => _LandingPageState();
@@ -35,31 +31,23 @@ class LandingPage extends StatefulWidget {
 class _LandingPageState extends State<LandingPage> {
   static const double _navbarClearance = 112;
 
-  late final LandingViewModel _landingVm;
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _sandboxKey = GlobalKey();
 
   @override
-  void initState() {
-    super.initState();
-    _landingVm = LandingViewModel(renderService: widget.renderService);
-  }
-
-  @override
   void dispose() {
     _scrollController.dispose();
-    _landingVm.dispose();
     super.dispose();
   }
 
   Future<void> _openAuth({required bool startInSignUp}) async {
     await showClayDialog<void>(
       context: context,
-      builder: (_) => AuthDialog(
-        authViewModel: widget.authViewModel,
-        initialIsSignUp: startInSignUp,
-      ),
+      builder: (_) => AuthDialog(initialIsSignUp: startInSignUp),
     );
+    if (mounted) {
+      context.read<AuthViewModel>().clearMessages();
+    }
   }
 
   Future<void> _openPrivacyPolicy() async {
@@ -85,88 +73,100 @@ class _LandingPageState extends State<LandingPage> {
     _scrollController.animateTo(
       target,
       duration: const Duration(milliseconds: 480),
-      curve: ClaySpringCurve.gentle,
+      curve: Curves.easeOutCubic,
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider<LandingViewModel>.value(
-      value: _landingVm,
-      child: Scaffold(
-        body: AmbientBackground(
-          child: Stack(
-            children: [
-              // 1. Full-height scrollable page gliding underneath the floating navbar
-              Positioned.fill(
-                child: SingleChildScrollView(
-                  controller: _scrollController,
-                  padding: const EdgeInsets.only(
-                    top: _navbarClearance,
-                    left: 24,
-                    right: 24,
-                    bottom: 24,
-                  ),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        maxWidth: AppDimensions.maxContentWidth,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          LandingHeroSection(
-                            onCreateAccount: () =>
-                                _openAuth(startInSignUp: true),
-                            onTrySandbox: _scrollToSandbox,
-                          ),
-                          const SizedBox(height: AppDimensions.spacingSection),
-                          KeyedSubtree(
-                            key: _sandboxKey,
-                            child: InstantQrSandbox(
-                              sandboxVm: _landingVm.sandboxViewModel,
-                              onMakeDynamic: () =>
+    return ChangeNotifierProvider<LandingViewModel>(
+      create: (ctx) => LandingViewModel(
+        renderService: ctx.read<QrRenderService>(),
+        fileDownloadService: ctx.read<FileDownloadService>(),
+        localImagePickerService: ctx.read<LocalImagePickerService>(),
+      ),
+      child: Builder(
+        builder: (context) => Scaffold(
+          body: AmbientBackground(
+            child: Stack(
+              children: [
+                // 1. Full-height scrollable page gliding underneath the floating navbar
+                Positioned.fill(
+                  child: SingleChildScrollView(
+                    controller: _scrollController,
+                    padding: const EdgeInsets.only(
+                      top: _navbarClearance,
+                      left: 24,
+                      right: 24,
+                      bottom: 24,
+                    ),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: AppDimensions.maxContentWidth,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            LandingHeroSection(
+                              onCreateAccount: () =>
                                   _openAuth(startInSignUp: true),
+                              onTrySandbox: _scrollToSandbox,
                             ),
-                          ),
-                          const SizedBox(height: AppDimensions.spacingSection),
-                          const LandingFeaturesSection(),
-                          const SizedBox(height: 36),
-                          LandingFooter(onOpenPrivacy: _openPrivacyPolicy),
-                        ],
+                            const SizedBox(height: AppDimensions.spacingSection),
+                            KeyedSubtree(
+                              key: _sandboxKey,
+                              child: ChangeNotifierProvider<
+                                  QrStudioViewModel>.value(
+                                value: context
+                                    .read<LandingViewModel>()
+                                    .sandboxViewModel,
+                                child: InstantQrSandbox(
+                                  onMakeDynamic: () =>
+                                      _openAuth(startInSignUp: true),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: AppDimensions.spacingSection),
+                            const LandingFeaturesSection(),
+                            const SizedBox(height: 36),
+                            LandingFooter(onOpenPrivacy: _openPrivacyPolicy),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
 
-              // 2. Sticky floating clay navbar on top
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: LandingNavbar(
-                  onOpenPrivacy: _openPrivacyPolicy,
-                  onSignIn: () => _openAuth(startInSignUp: false),
-                  onStartFree: () => _openAuth(startInSignUp: true),
-                ),
-              ),
-
-              // 3. Floating bottom GDPR transparency banner
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: Selector<LandingViewModel, bool>(
-                  selector: (_, vm) => vm.showGdprBanner,
-                  builder: (context, visible, _) => GdprFloatingBanner(
-                    visible: visible,
-                    onOpenPolicy: _openPrivacyPolicy,
-                    onDismiss: _landingVm.dismissGdprBanner,
+                // 2. Sticky floating clay navbar on top
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: LandingNavbar(
+                    onOpenPrivacy: _openPrivacyPolicy,
+                    onSignIn: () => _openAuth(startInSignUp: false),
+                    onStartFree: () => _openAuth(startInSignUp: true),
                   ),
                 ),
-              ),
-            ],
+
+                // 3. Floating bottom GDPR transparency banner
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: Selector<LandingViewModel, bool>(
+                    selector: (_, vm) => vm.showGdprBanner,
+                    builder: (context, visible, _) => GdprFloatingBanner(
+                      visible: visible,
+                      onOpenPolicy: _openPrivacyPolicy,
+                      onDismiss: () =>
+                          context.read<LandingViewModel>().dismissGdprBanner(),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

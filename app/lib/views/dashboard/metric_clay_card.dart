@@ -40,7 +40,6 @@ class MetricClayCard extends StatelessWidget {
               asset: asset,
               fallbackIcon: fallbackIcon,
               size: 34,
-              wobbleOnHover: true,
             ),
           ),
           const SizedBox(width: 14),

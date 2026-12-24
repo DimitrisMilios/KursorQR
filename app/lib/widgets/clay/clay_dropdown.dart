@@ -1,5 +1,3 @@
-import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
@@ -23,7 +21,7 @@ class ClayDropdownItem<T> {
   final IconData? icon;
 }
 
-/// Raised pill clay button that opens a bouncy [showClayMenu] popover.
+/// Raised pill clay button that opens a [showClayMenu] popover.
 /// Replaces Material [DropdownButtonFormField].
 class ClayDropdown<T> extends StatelessWidget {
   const ClayDropdown({
@@ -78,49 +76,60 @@ class ClayDropdown<T> extends StatelessWidget {
         .cast<ClayDropdownItem<T>?>()
         .firstOrNull;
     final text = displayText ?? current?.label ?? placeholder ?? '';
+    final isPlaceholder = current == null && displayText == null;
     final lead = leading ??
         current?.leading ??
         (current?.icon != null
-            ? Icon(current!.icon, size: 16, color: AppColors.textPrimary)
+            ? Icon(
+                current!.icon,
+                size: 16,
+                color: enabled ? AppColors.textPrimary : AppColors.textMuted,
+              )
             : null);
 
-    final button = Opacity(
-      opacity: enabled ? 1 : 0.55,
+    final decoration = ClayDecoration(
+      color: enabled ? AppColors.clay : AppColors.clayDeep,
+      radius: height / 2,
+      depth: 5,
+      lift: 10,
+      shadowOpacity: enabled ? 0.16 : 0,
+      highlightOpacity: enabled ? 0.9 : 0.4,
+      shadeOpacity: enabled ? 0.16 : 0.12,
+    );
+
+    final content = Container(
+      height: height,
+      padding: const EdgeInsets.only(left: 16, right: 12),
+      decoration: decoration,
+      child: Row(
+        mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+        children: [
+          if (lead != null) ...[lead, const SizedBox(width: 8)],
+          if (expand)
+            Expanded(
+              child: _label(text, isPlaceholder, enabled: enabled),
+            )
+          else
+            _label(text, isPlaceholder, enabled: enabled),
+          const SizedBox(width: 6),
+          const Icon(
+            Icons.expand_more_rounded,
+            size: 18,
+            color: AppColors.textMuted,
+          ),
+        ],
+      ),
+    );
+
+    final button = RepaintBoundary(
       child: ClayPressable(
         onTap: enabled ? () => _open(context) : null,
         enabled: enabled,
-        builder: (context, hover, press, _) {
-          final h = hover.clamp(0.0, 1.0);
-          return Container(
-            height: height,
-            padding: const EdgeInsets.only(left: 16, right: 12),
-            decoration: ClayDecoration(
-              radius: height / 2,
-              depth: 5,
-              lift: ui.lerpDouble(10, 14, h)!,
-              pressed: press.clamp(0.0, 1.0),
-              shadowOpacity: 0.16,
-              edgeOpacity: 0.10,
-            ),
-            child: Row(
-              mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
-              children: [
-                if (lead != null) ...[lead, const SizedBox(width: 8)],
-                if (expand)
-                  Expanded(
-                    child: _label(text, current == null && displayText == null),
-                  )
-                else
-                  _label(text, current == null && displayText == null),
-                const SizedBox(width: 6),
-                const Icon(
-                  Icons.expand_more_rounded,
-                  size: 18,
-                  color: AppColors.textMuted,
-                ),
-              ],
-            ),
-          );
+        child: content,
+        builder: (context, hover, press, child) {
+          final scale =
+              1 + 0.01 * hover.clamp(0, 1) - 0.025 * press.clamp(0, 1);
+          return Transform.scale(scale: scale, child: child);
         },
       ),
     );
@@ -139,13 +148,15 @@ class ClayDropdown<T> extends StatelessWidget {
     );
   }
 
-  Widget _label(String text, bool isPlaceholder) {
+  Widget _label(String text, bool isPlaceholder, {required bool enabled}) {
     return Text(
       text,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: TextStyle(
-        color: isPlaceholder ? AppColors.textMuted : AppColors.textPrimary,
+        color: !enabled || isPlaceholder
+            ? AppColors.textMuted
+            : AppColors.textPrimary,
         fontSize: AppDimensions.fontMd,
         fontWeight: FontWeight.w700,
       ),

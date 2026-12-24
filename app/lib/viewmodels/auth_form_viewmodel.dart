@@ -9,9 +9,7 @@ class AuthFormViewModel extends ChangeNotifier {
     required AuthViewModel authViewModel,
     bool initialIsSignUp = false,
   })  : _authViewModel = authViewModel,
-        _isSignUp = initialIsSignUp {
-    _authViewModel.clearMessages();
-  }
+        _isSignUp = initialIsSignUp;
 
   final AuthViewModel _authViewModel;
 

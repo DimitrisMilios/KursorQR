@@ -19,11 +19,7 @@ class AppDimensions {
   static const double cardPadding = 22.0;
 
   // Generic radii
-  static const double radiusSm = 8.0;
   static const double radiusMd = 12.0;
-  static const double radiusLg = 16.0;
-  static const double radiusXl = 20.0;
-  static const double radiusXxl = 24.0;
 
   // Clay radii & lighting geometry
   static const double radiusClaySm = 16.0; // inputs, wells, rows, tiles

@@ -2,10 +2,10 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/motion/clay_motion.dart';
-import 'jelly_transform.dart';
 
-/// Shared pointer interaction layer for clay controls: lazy hover/press
-/// springs, jelly squash, pointer cursor, zero Material ink splashes.
+/// Shared pointer interaction layer for Fast Clay controls (ADR-0001):
+/// fast bounded ease-out hover/press values, pointer cursor, zero Material
+/// ink splashes, and zero lingering unbounded spring tails.
 class ClayPressable extends StatefulWidget {
   const ClayPressable({
     super.key,
@@ -15,9 +15,7 @@ class ClayPressable extends StatefulWidget {
     this.onLongPress,
     this.onTapDown,
     this.enabled = true,
-    this.squash,
-    this.surfaceRipple = false,
-    this.jelly,
+    this.enableHover = true,
     this.cursor = SystemMouseCursors.click,
     this.behavior = HitTestBehavior.opaque,
   });
@@ -33,9 +31,7 @@ class ClayPressable extends StatefulWidget {
   final VoidCallback? onLongPress;
   final GestureTapDownCallback? onTapDown;
   final bool enabled;
-  final double? squash;
-  final bool surfaceRipple;
-  final JellyController? jelly;
+  final bool enableHover;
   final MouseCursor cursor;
   final HitTestBehavior behavior;
 
@@ -48,16 +44,16 @@ class _ClayPressableState extends State<ClayPressable>
   final _Tick _tick = _Tick();
   AnimationController? _hoverController;
   AnimationController? _pressController;
-  final JellyController _ownJelly = JellyController();
 
-  JellyController get _jelly => widget.jelly ?? _ownJelly;
+  AnimationController get _hover => _hoverController ??= AnimationController(
+        vsync: this,
+        duration: ClayDurations.hover,
+      )..addListener(_tick.ping);
 
-  AnimationController get _hover => _hoverController ??=
-      AnimationController.unbounded(vsync: this, value: 0)
-        ..addListener(_tick.ping);
-  AnimationController get _press => _pressController ??=
-      AnimationController.unbounded(vsync: this, value: 0)
-        ..addListener(_tick.ping);
+  AnimationController get _press => _pressController ??= AnimationController(
+        vsync: this,
+        duration: ClayDurations.press,
+      )..addListener(_tick.ping);
 
   @override
   void dispose() {
@@ -67,59 +63,58 @@ class _ClayPressableState extends State<ClayPressable>
     super.dispose();
   }
 
-  ClayMotion get _motion => ClayMotion.of(context);
+  bool get _motionEnabled => ClayMotion.of(context).enabled;
+
   bool get _interactive =>
       widget.enabled && (widget.onTap != null || widget.onLongPress != null);
 
+  void _drive(AnimationController ctrl, double target) {
+    if (!_motionEnabled) {
+      ctrl.value = target;
+      return;
+    }
+    ctrl.animateTo(target, curve: Curves.easeOut);
+  }
+
   void _onEnter(PointerEnterEvent _) {
-    if (!widget.enabled) return;
-    _hover.springTo(1, spring: _motion.snappy);
+    if (!widget.enabled || !widget.enableHover) return;
+    _drive(_hover, 1);
   }
 
   void _onExit(PointerExitEvent _) {
     if (_hoverController == null) return;
-    _hover.springTo(0, spring: _motion.snappy);
+    _drive(_hover, 0);
   }
 
   void _down(TapDownDetails d) {
     if (!_interactive) return;
-    _press.springTo(1, spring: _motion.snappy);
-    if (widget.squash != 0) _jelly.poke(squash: widget.squash);
+    _drive(_press, 1);
     widget.onTapDown?.call(d);
   }
 
   void _up() {
-    if (!_interactive || _pressController == null) return;
-    _press.springTo(0, spring: _motion.bouncy);
-    if (widget.squash != 0) _jelly.release();
+    if (_pressController == null) return;
+    _drive(_press, 0);
   }
 
   @override
   Widget build(BuildContext context) {
-    Widget content = AnimatedBuilder(
+    final content = AnimatedBuilder(
       animation: _tick,
       child: widget.child,
-      builder: (context, child) => widget.builder(
-        context,
-        _hoverController?.value ?? 0,
-        _pressController?.value ?? 0,
-        child,
-      ),
+      builder: (context, child) {
+        final h = widget.enableHover
+            ? Curves.easeOut.transform(_hoverController?.value ?? 0)
+            : 0.0;
+        final p = Curves.easeOut.transform(_pressController?.value ?? 0);
+        return widget.builder(context, h, p, child);
+      },
     );
-
-    if (widget.squash != 0) {
-      content = JellyTransform(
-        controller: _jelly,
-        squash: widget.squash,
-        surfaceRipple: widget.surfaceRipple,
-        child: content,
-      );
-    }
 
     return MouseRegion(
       cursor: _interactive ? widget.cursor : MouseCursor.defer,
-      onEnter: _onEnter,
-      onExit: _onExit,
+      onEnter: widget.enableHover ? _onEnter : null,
+      onExit: widget.enableHover ? _onExit : null,
       child: GestureDetector(
         behavior: widget.behavior,
         onTapDown: _down,
