@@ -109,8 +109,8 @@ class QrLinkRepository {
 
     if (existingSlugs.length >= AppConfig.maxQrLinksPerAccount) {
       throw const QrQuotaException(
-        'Free account limit reached (${AppConfig.maxQrLinksPerAccount}/${AppConfig.maxQrLinksPerAccount} QR codes). '
-        'Delete an unused QR code to free a slot.',
+        'Free Quota reached (${AppConfig.maxQrLinksPerAccount}/${AppConfig.maxQrLinksPerAccount} QR Links). '
+        'Delete an unused QR Link first.',
       );
     }
 
