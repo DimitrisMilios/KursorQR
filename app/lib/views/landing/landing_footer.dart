@@ -29,7 +29,7 @@ class LandingFooter extends StatelessWidget {
             ),
           ),
           ClayButton.text(
-            label: 'Privacy & cookie policy',
+            label: 'Privacy & Cookies',
             icon: Icons.shield_outlined,
             size: ClayButtonSize.compact,
             onPressed: onOpenPrivacy,

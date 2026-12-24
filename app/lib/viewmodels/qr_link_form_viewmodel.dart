@@ -76,7 +76,7 @@ class QrLinkFormViewModel extends ChangeNotifier {
 
   static String? validateRequiredUrl(String raw) {
     final trimmed = raw.trim();
-    if (trimmed.isEmpty) return 'Fallback web URL is required';
+    if (trimmed.isEmpty) return 'Web fallback URL is required';
     if (!RegExp(r'^https?:\/\/.+', caseSensitive: false).hasMatch(trimmed)) {
       return 'Must start with https:// or http://';
     }

@@ -26,7 +26,7 @@ class DashboardEmptyState extends StatelessWidget {
           ),
           const SizedBox(height: 18),
           const Text(
-            'Create your first QR link',
+            'Create your first QR Link',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: AppColors.textPrimary,
@@ -39,8 +39,8 @@ class DashboardEmptyState extends StatelessWidget {
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 460),
             child: const Text(
-              'Style with gradients and center icons, route iOS, Android, and web '
-              'automatically, and track anonymous scan counts.',
+              'Style with gradients and Center Icons, route iOS, Android, and Web '
+              'Destinations automatically, and track anonymous scan counts.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: AppColors.textSecondary,
@@ -52,7 +52,7 @@ class DashboardEmptyState extends StatelessWidget {
           ),
           const SizedBox(height: 24),
           ClayButton.primary(
-            label: 'New QR link',
+            label: 'New QR Link',
             icon: Icons.add_rounded,
             size: ClayButtonSize.large,
             onPressed: onCreateLink,

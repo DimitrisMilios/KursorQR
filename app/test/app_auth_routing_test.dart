@@ -347,7 +347,13 @@ void main() {
     await tester.tap(find.text('Sign in').first);
     await tester.pumpAndSettle();
 
-    expect(find.text('Privacy & Cookies'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(AuthDialog),
+        matching: find.text('Privacy & Cookies'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('GDPR privacy & cookie disclosure'), findsNothing);
 
     TextField passwordField() => tester

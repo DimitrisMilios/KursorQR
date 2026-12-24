@@ -48,12 +48,12 @@ class DashboardNavbar extends StatelessWidget {
         const ClayMenuItem<String>.divider(),
         const ClayMenuItem<String>(
           value: 'account',
-          label: 'Account & GDPR',
+          label: 'Account & Privacy',
           icon: Icons.manage_accounts_rounded,
         ),
         const ClayMenuItem<String>(
           value: 'privacy',
-          label: 'Privacy & cookies',
+          label: 'Privacy & Cookies',
           icon: Icons.shield_outlined,
         ),
         const ClayMenuItem<String>.divider(),
@@ -128,14 +128,14 @@ class DashboardNavbar extends StatelessWidget {
                       ClayButton.primary(
                         label: isQuotaReached
                             ? 'Limit ($maxQuota/$maxQuota)'
-                            : 'New QR link',
+                            : 'New QR Link',
                         icon: Icons.add_rounded,
                         onPressed: isQuotaReached ? null : onCreateLink,
                       )
                     else
                       ClayIconButton(
                         icon: Icons.add_rounded,
-                        tooltip: 'New QR link',
+                        tooltip: 'New QR Link',
                         color: AppColors.primary,
                         iconColor: AppColors.textOnPrimary,
                         size: 42,

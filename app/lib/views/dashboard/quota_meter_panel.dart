@@ -4,7 +4,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
 import '../../widgets/clay/clay.dart';
 
-/// Tactile 10-QR free quota meter using [ClayProgressBar] and tabular figures.
+/// Tactile 10-QR Link Free Quota meter using [ClayProgressBar] and tabular figures.
 class QuotaMeterPanel extends StatelessWidget {
   const QuotaMeterPanel({
     super.key,
