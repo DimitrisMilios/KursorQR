@@ -73,11 +73,9 @@ class _ToastWidget extends StatefulWidget {
 
 class _ToastWidgetState extends State<_ToastWidget>
     with SingleTickerProviderStateMixin {
-  static const Duration _transitionDuration = Duration(milliseconds: 130);
-
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: _transitionDuration,
+    duration: ClayDurations.toastEnter,
   );
   late final Animation<double> _fade = _controller.drive(
     CurveTween(curve: Curves.easeOut),

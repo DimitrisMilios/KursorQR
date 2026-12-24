@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
 import '../../models/qr_link.dart';
-import '../../services/qr_render_service.dart';
 import '../../viewmodels/auth_viewmodel.dart';
 import '../../viewmodels/dashboard_viewmodel.dart';
 import '../../widgets/clay/clay.dart';
@@ -80,12 +79,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Future<void> _openQrStudio(QrLink link) async {
     final vm = _vm;
-    final renderService = context.read<QrRenderService>();
     await showClayDialog<void>(
       context: context,
       builder: (_) => QrStudioDialog(
         link: link,
-        renderService: renderService,
         onSaveDesign: (design) => vm.saveLinkDesign(
           slug: link.slug,
           design: design,

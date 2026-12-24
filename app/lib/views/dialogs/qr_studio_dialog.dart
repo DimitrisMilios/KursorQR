@@ -17,14 +17,6 @@ import '../qr_studio/qr_color_knob_row.dart';
 import '../qr_studio/qr_module_style_selector.dart';
 import '../qr_studio/qr_preview_stage.dart';
 
-T _readOrDefault<T>(BuildContext context, T fallback) {
-  try {
-    return Provider.of<T>(context, listen: false);
-  } on ProviderNotFoundException {
-    return fallback;
-  }
-}
-
 /// Claymorphism QR Studio dialog featuring solid & linear gradients,
 /// 16 built-in vector Center Icons, local browser-only PNG/JPG Local Logo
 /// selection, QR Style persistence, and 512/1024/2048 px PNG download.
@@ -32,30 +24,22 @@ class QrStudioDialog extends StatelessWidget {
   const QrStudioDialog({
     super.key,
     required this.link,
-    required this.renderService,
     required this.onSaveDesign,
   });
 
   final QrLink link;
-  final QrRenderService renderService;
   final Future<void> Function(QrDesignConfig design) onSaveDesign;
 
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider<QrStudioViewModel>(
       create: (ctx) => QrStudioViewModel(
-        renderService: renderService,
+        renderService: ctx.read<QrRenderService>(),
         data: link.redirectUrl,
         initialDesign: link.design,
         slugForFilename: link.slug,
-        fileDownloadService: _readOrDefault<FileDownloadService>(
-          ctx,
-          const FileDownloadService(),
-        ),
-        localImagePickerService: _readOrDefault<LocalImagePickerService>(
-          ctx,
-          const LocalImagePickerService(),
-        ),
+        fileDownloadService: ctx.read<FileDownloadService>(),
+        localImagePickerService: ctx.read<LocalImagePickerService>(),
       ),
       child: _QrStudioDialogBody(
         link: link,
@@ -397,15 +381,16 @@ class _QrStudioControlsColumn extends StatelessWidget {
                     fgArgb: m.design.fgColor.toARGB32(),
                     fgEndArgb: m.design.fgColorEnd.toARGB32(),
                   ),
-                  builder: (context, _, __) {
-                    final design = vm.design;
+                  builder: (context, slice, __) {
                     return Wrap(
                       spacing: 8,
                       runSpacing: 8,
                       children: [
                         for (final preset in QrStudioViewModel.gradientPresets)
                           ClayTile(
-                            selected: preset.matches(design),
+                            selected:
+                                preset.start.toARGB32() == slice.fgArgb &&
+                                    preset.end.toARGB32() == slice.fgEndArgb,
                             padding: const EdgeInsets.symmetric(
                               horizontal: 12,
                               vertical: 8,
@@ -448,42 +433,22 @@ class _QrStudioControlsColumn extends StatelessWidget {
                   'Gradient Start',
                   padding: EdgeInsets.only(left: 4, bottom: 8),
                 ),
-                Selector<QrStudioViewModel, Color>(
-                  selector: (_, m) => m.design.fgColor,
-                  builder: (_, fgColor, __) => QrColorKnobRow(
-                    swatches: QrStudioViewModel.fgSwatches,
-                    selected: fgColor,
-                    hexController: fgHexController,
-                    onSelect: (c) {
-                      vm.setFgColor(c);
-                      fgHexController.text = QrStudioViewModel.toHex(c);
-                    },
-                    onHexChanged: (t) {
-                      final parsed = QrStudioViewModel.parseHex(t);
-                      if (parsed != null) vm.setFgColor(parsed);
-                    },
-                  ),
+                _StudioColorKnobSelector(
+                  swatches: QrStudioViewModel.fgSwatches,
+                  hexController: fgHexController,
+                  selectColor: (m) => m.design.fgColor,
+                  onColorChanged: (m, c) => m.setFgColor(c),
                 ),
                 const SizedBox(height: 14),
                 const ClayLabel(
                   'Gradient End',
                   padding: EdgeInsets.only(left: 4, bottom: 8),
                 ),
-                Selector<QrStudioViewModel, Color>(
-                  selector: (_, m) => m.design.fgColorEnd,
-                  builder: (_, fgColorEnd, __) => QrColorKnobRow(
-                    swatches: QrStudioViewModel.fgSwatches,
-                    selected: fgColorEnd,
-                    hexController: fgEndHexController,
-                    onSelect: (c) {
-                      vm.setFgColorEnd(c);
-                      fgEndHexController.text = QrStudioViewModel.toHex(c);
-                    },
-                    onHexChanged: (t) {
-                      final parsed = QrStudioViewModel.parseHex(t);
-                      if (parsed != null) vm.setFgColorEnd(parsed);
-                    },
-                  ),
+                _StudioColorKnobSelector(
+                  swatches: QrStudioViewModel.fgSwatches,
+                  hexController: fgEndHexController,
+                  selectColor: (m) => m.design.fgColorEnd,
+                  onColorChanged: (m, c) => m.setFgColorEnd(c),
                 ),
                 const SizedBox(height: 14),
                 Selector<QrStudioViewModel, QrGradientDirection>(
@@ -499,21 +464,11 @@ class _QrStudioControlsColumn extends StatelessWidget {
                   ),
                 ),
               ] else
-                Selector<QrStudioViewModel, Color>(
-                  selector: (_, m) => m.design.fgColor,
-                  builder: (_, fgColor, __) => QrColorKnobRow(
-                    swatches: QrStudioViewModel.fgSwatches,
-                    selected: fgColor,
-                    hexController: fgHexController,
-                    onSelect: (c) {
-                      vm.setFgColor(c);
-                      fgHexController.text = QrStudioViewModel.toHex(c);
-                    },
-                    onHexChanged: (t) {
-                      final parsed = QrStudioViewModel.parseHex(t);
-                      if (parsed != null) vm.setFgColor(parsed);
-                    },
-                  ),
+                _StudioColorKnobSelector(
+                  swatches: QrStudioViewModel.fgSwatches,
+                  hexController: fgHexController,
+                  selectColor: (m) => m.design.fgColor,
+                  onColorChanged: (m, c) => m.setFgColor(c),
                 ),
             ],
           ),
@@ -523,21 +478,11 @@ class _QrStudioControlsColumn extends StatelessWidget {
           'Background Color',
           padding: EdgeInsets.only(left: 4, bottom: 8),
         ),
-        Selector<QrStudioViewModel, Color>(
-          selector: (_, m) => m.design.bgColor,
-          builder: (_, bgColor, __) => QrColorKnobRow(
-            swatches: QrStudioViewModel.bgSwatches,
-            selected: bgColor,
-            hexController: bgHexController,
-            onSelect: (c) {
-              vm.setBgColor(c);
-              bgHexController.text = QrStudioViewModel.toHex(c);
-            },
-            onHexChanged: (t) {
-              final parsed = QrStudioViewModel.parseHex(t);
-              if (parsed != null) vm.setBgColor(parsed);
-            },
-          ),
+        _StudioColorKnobSelector(
+          swatches: QrStudioViewModel.bgSwatches,
+          hexController: bgHexController,
+          selectColor: (m) => m.design.bgColor,
+          onColorChanged: (m, c) => m.setBgColor(c),
         ),
         const SizedBox(height: 18),
         const ClayLabel(
@@ -629,6 +574,41 @@ class _QrStudioControlsColumn extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+class _StudioColorKnobSelector extends StatelessWidget {
+  const _StudioColorKnobSelector({
+    required this.swatches,
+    required this.hexController,
+    required this.selectColor,
+    required this.onColorChanged,
+  });
+
+  final List<Color> swatches;
+  final TextEditingController hexController;
+  final Color Function(QrStudioViewModel vm) selectColor;
+  final void Function(QrStudioViewModel vm, Color color) onColorChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final vm = context.read<QrStudioViewModel>();
+    return Selector<QrStudioViewModel, Color>(
+      selector: (_, m) => selectColor(m),
+      builder: (_, color, __) => QrColorKnobRow(
+        swatches: swatches,
+        selected: color,
+        hexController: hexController,
+        onSelect: (c) {
+          onColorChanged(vm, c);
+          hexController.text = QrStudioViewModel.toHex(c);
+        },
+        onHexChanged: (t) {
+          final parsed = QrStudioViewModel.parseHex(t);
+          if (parsed != null) onColorChanged(vm, parsed);
+        },
+      ),
     );
   }
 }

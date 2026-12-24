@@ -772,7 +772,7 @@ void main() {
 
     expect(find.byType(DashboardScreen), findsOneWidget);
     expect(find.text('10 / 10'), findsNWidgets(2));
-    final limitBtn = find.widgetWithText(ClayButton, 'Limit (10/10)');
+    final limitBtn = find.widgetWithText(ClayButton, 'Free Quota (10/10)');
     expect(limitBtn, findsOneWidget);
     expect(tester.widget<ClayButton>(limitBtn).onPressed, isNull);
     _assertNoRawOpacity(tester, contextLabel: 'DashboardScreen at 10/10 quota');

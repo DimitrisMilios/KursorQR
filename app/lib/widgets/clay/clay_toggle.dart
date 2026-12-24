@@ -32,7 +32,6 @@ class _ClayToggleState extends State<ClayToggle>
   static const double _knob = 22;
   static const double _pad = 4;
   static const double _travel = _w - _pad * 2 - _knob;
-  static const Duration _duration = Duration(milliseconds: 130);
 
   static const ClayDecoration _enabledKnob = ClayDecoration(
     color: AppColors.clay,
@@ -58,7 +57,7 @@ class _ClayToggleState extends State<ClayToggle>
     super.initState();
     _pos = AnimationController(
       vsync: this,
-      duration: _duration,
+      duration: ClayDurations.control,
       value: widget.value ? 1.0 : 0.0,
     );
   }

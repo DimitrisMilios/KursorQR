@@ -258,6 +258,7 @@ class QrStudioViewModel extends ChangeNotifier {
   }
 
   void clearCenterImage() {
+    _iconRenderEpoch++;
     _customLogoBytes = null;
     _customLogoName = null;
     _renderedIconBytes = null;

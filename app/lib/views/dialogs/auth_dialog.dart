@@ -276,7 +276,7 @@ class _AuthDialogState extends State<AuthDialog> {
               width: 450,
               title: isSignUp ? 'Create free account' : 'Sign in to KursorQR',
               subtitle: isSignUp
-                  ? 'Includes ${AppConfig.maxQrLinksPerAccount} free dynamic QR links.'
+                  ? 'Includes ${AppConfig.maxQrLinksPerAccount} free QR Links.'
                   : 'Welcome back to your workspace.',
               headerIcon: const BrandLogo(size: 36, radius: 10),
               child: child!,

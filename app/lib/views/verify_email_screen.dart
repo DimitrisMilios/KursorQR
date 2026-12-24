@@ -67,7 +67,7 @@ class VerifyEmailScreen extends StatelessWidget {
                       builder: (context, email, _) => Text(
                         'We sent a verification link to $email. Open the link '
                         'to activate your free KursorQR workspace (up to '
-                        '${AppConfig.maxQrLinksPerAccount} dynamic QR links).',
+                        '${AppConfig.maxQrLinksPerAccount} QR Links).',
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: AppColors.textSecondary,

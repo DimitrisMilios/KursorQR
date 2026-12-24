@@ -50,8 +50,6 @@ class ClaySegmented<T> extends StatefulWidget {
 
 class _ClaySegmentedState<T> extends State<ClaySegmented<T>>
     with SingleTickerProviderStateMixin {
-  static const Duration _duration = Duration(milliseconds: 130);
-
   late final AnimationController _pos;
   int _index = 0;
 
@@ -61,7 +59,7 @@ class _ClaySegmentedState<T> extends State<ClaySegmented<T>>
     _index = _indexOf(widget.selected);
     _pos = AnimationController(
       vsync: this,
-      duration: _duration,
+      duration: ClayDurations.control,
       lowerBound: 0,
       upperBound: (widget.segments.length - 1).clamp(1, 1000).toDouble(),
       value: _index.toDouble(),

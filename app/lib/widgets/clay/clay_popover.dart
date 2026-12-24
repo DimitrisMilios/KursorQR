@@ -102,11 +102,11 @@ class _ClayPopoverRoute<T> extends PopupRoute<T> {
 
   @override
   Duration get transitionDuration =>
-      motion.enabled ? const Duration(milliseconds: 120) : Duration.zero;
+      motion.enabled ? ClayDurations.popover : Duration.zero;
 
   @override
   Duration get reverseTransitionDuration =>
-      motion.enabled ? const Duration(milliseconds: 100) : Duration.zero;
+      motion.enabled ? ClayDurations.popoverReverse : Duration.zero;
 
   @override
   Widget buildPage(

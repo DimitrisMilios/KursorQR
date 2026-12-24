@@ -252,5 +252,34 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       // Reaching here without throwing FlutterError confirms safe disposal.
     });
+
+    test(
+        'discards in-flight Center Icon badge completion after clearCenterImage',
+        () async {
+      final completer = Completer<Uint8List?>();
+      final render = _ControllableQrRenderService()
+        ..badgeCompleter = completer;
+
+      final vm = QrStudioViewModel(
+        renderService: render,
+        data: 'https://kursorqr.web.app/r/demo',
+        initialDesign: const QrDesignConfig(iconId: 'web'),
+      );
+      addTearDown(vm.dispose);
+
+      var notifications = 0;
+      vm.addListener(() => notifications += 1);
+
+      vm.clearCenterImage();
+      expect(notifications, 1);
+      expect(vm.design.iconId, isEmpty);
+      expect(vm.currentDecoration.image, isNull);
+
+      completer.complete(Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 7]));
+      await Future<void>.delayed(Duration.zero);
+
+      expect(notifications, 1);
+      expect(vm.currentDecoration.image, isNull);
+    });
   });
 }

@@ -12,6 +12,7 @@ import 'package:kursorqr/services/file_download_service.dart';
 import 'package:kursorqr/services/local_image_picker_service.dart';
 import 'package:kursorqr/services/qr_render_service.dart';
 import 'package:kursorqr/viewmodels/auth_viewmodel.dart';
+import 'package:kursorqr/viewmodels/dashboard_viewmodel.dart';
 import 'package:kursorqr/views/dashboard/dashboard_screen.dart';
 import 'package:kursorqr/views/dialogs/auth_dialog.dart';
 import 'package:kursorqr/views/landing/landing_hero_section.dart';
@@ -447,5 +448,47 @@ void main() {
       ),
       isEmpty,
     );
+  });
+
+  testWidgets(
+      'Email-only update on the same verified uid does not rebuild _AuthRouteGate or DashboardScreen',
+      (WidgetTester tester) async {
+    await setDesktopViewport(tester);
+    final authRepo = _FakeAuthRepository();
+    final qrRepo = _FakeQrLinkRepository();
+    addTearDown(authRepo.dispose);
+
+    await tester.pumpWidget(buildTestApp(authRepo: authRepo, qrRepo: qrRepo));
+    authRepo.emitUser(
+      const AuthUser(
+        uid: 'u1',
+        email: 'alice@example.com',
+        emailVerified: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(DashboardScreen), findsOneWidget);
+    expect(qrRepo.fetchedOwners, ['u1']);
+
+    final rebuilt = await trackRebuildsAsync(() async {
+      authRepo.emitUser(
+        const AuthUser(
+          uid: 'u1',
+          email: 'alice.updated@example.com',
+          emailVerified: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+    });
+
+    expect(
+      rebuilt.where(
+        (e) =>
+            e.widget is ChangeNotifierProvider<DashboardViewModel> ||
+            e.widget is DashboardScreen,
+      ),
+      isEmpty,
+    );
+    expect(qrRepo.fetchedOwners, ['u1']);
   });
 }

@@ -7,6 +7,7 @@ import '../../services/local_image_picker_service.dart';
 import '../../services/qr_render_service.dart';
 import '../../viewmodels/auth_viewmodel.dart';
 import '../../viewmodels/landing_viewmodel.dart';
+import '../../viewmodels/qr_studio_viewmodel.dart';
 import '../../widgets/clay/clay.dart';
 import '../../widgets/shared/ambient_background.dart';
 import '../dialogs/auth_dialog.dart';
@@ -115,12 +116,15 @@ class _LandingPageState extends State<LandingPage> {
                             const SizedBox(height: AppDimensions.spacingSection),
                             KeyedSubtree(
                               key: _sandboxKey,
-                              child: InstantQrSandbox(
-                                sandboxVm: context
+                              child: ChangeNotifierProvider<
+                                  QrStudioViewModel>.value(
+                                value: context
                                     .read<LandingViewModel>()
                                     .sandboxViewModel,
-                                onMakeDynamic: () =>
-                                    _openAuth(startInSignUp: true),
+                                child: InstantQrSandbox(
+                                  onMakeDynamic: () =>
+                                      _openAuth(startInSignUp: true),
+                                ),
                               ),
                             ),
                             const SizedBox(height: AppDimensions.spacingSection),
