@@ -5,8 +5,8 @@ import 'package:pretty_qr_code/pretty_qr_code.dart';
 
 import '../core/app_config.dart';
 import '../models/qr_design_config.dart';
-import '../services/file_downloader.dart';
-import '../services/local_image_picker.dart';
+import '../services/file_download_service.dart';
+import '../services/local_image_picker_service.dart';
 import '../services/qr_render_service.dart';
 
 /// Curated linear gradient presets for one-click designer QR codes.
@@ -31,7 +31,12 @@ class QrStudioViewModel extends ChangeNotifier {
     required String data,
     QrDesignConfig initialDesign = const QrDesignConfig(),
     this.slugForFilename = 'instant',
+    FileDownloadService fileDownloadService = const FileDownloadService(),
+    LocalImagePickerService localImagePickerService =
+        const LocalImagePickerService(),
   })  : _renderService = renderService,
+        _fileDownloadService = fileDownloadService,
+        _localImagePickerService = localImagePickerService,
         _data = data,
         _design = initialDesign {
     _refreshIconBadge();
@@ -80,6 +85,8 @@ class QrStudioViewModel extends ChangeNotifier {
   ];
 
   final QrRenderService _renderService;
+  final FileDownloadService _fileDownloadService;
+  final LocalImagePickerService _localImagePickerService;
   final String slugForFilename;
 
   String _data;
@@ -208,7 +215,7 @@ class QrStudioViewModel extends ChangeNotifier {
     _statusError = null;
     notifyListeners();
     try {
-      final picked = await pickLocalLogoImage(
+      final picked = await _localImagePickerService.pickLocalLogoImage(
         maxBytes: AppConfig.maxLocalLogoBytes,
       );
       if (picked == null) return;
@@ -245,7 +252,7 @@ class QrStudioViewModel extends ChangeNotifier {
         customLogoBytes: _customLogoBytes,
       );
       final fileName = 'kursorqr-$slugForFilename-${_exportSize}px.png';
-      downloadBytes(
+      _fileDownloadService.downloadBytes(
         bytes: bytes,
         fileName: fileName,
         mimeType: 'image/png',
