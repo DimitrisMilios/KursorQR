@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
-import '../../core/motion/clay_motion.dart';
 
 /// Tactile Fast Clay [Decoration] (ADR-0001). Paints inside a rounded rect:
 ///
@@ -29,8 +28,6 @@ class ClayDecoration extends Decoration {
   final Color highlightColor;
   final Color shadeColor;
   final Color shadowColor;
-  final double rippleTime;
-  final double rippleAmp;
 
   const ClayDecoration({
     this.color = AppColors.clay,
@@ -47,8 +44,6 @@ class ClayDecoration extends Decoration {
     this.highlightColor = AppColors.clayLight,
     this.shadeColor = AppColors.clayShade,
     this.shadowColor = AppColors.clayShadow,
-    this.rippleTime = -1,
-    this.rippleAmp = 3.0,
   });
 
   /// Raised forest-green clay surface (primary actions).
@@ -57,8 +52,6 @@ class ClayDecoration extends Decoration {
     this.depth = 5,
     this.lift = 14,
     this.pressed = 0.0,
-    this.rippleTime = -1,
-    this.rippleAmp = 3.0,
     this.edgeOpacity = 0.25,
   })  : color = AppColors.primary,
         gradient = null,
@@ -76,8 +69,6 @@ class ClayDecoration extends Decoration {
     this.depth = 5,
     this.lift = 14,
     this.pressed = 0.0,
-    this.rippleTime = -1,
-    this.rippleAmp = 3.0,
     this.edgeOpacity = 0.25,
   })  : color = AppColors.gold,
         gradient = null,
@@ -95,8 +86,6 @@ class ClayDecoration extends Decoration {
     this.depth = 5,
     this.lift = 14,
     this.pressed = 0.0,
-    this.rippleTime = -1,
-    this.rippleAmp = 3.0,
     this.edgeOpacity = 0.25,
   })  : color = AppColors.coral,
         gradient = null,
@@ -123,9 +112,7 @@ class ClayDecoration extends Decoration {
         edgeOpacity = 0,
         highlightColor = AppColors.clayLight,
         shadeColor = AppColors.clayShade,
-        shadowColor = AppColors.clayShadow,
-        rippleTime = -1,
-        rippleAmp = 0;
+        shadowColor = AppColors.clayShadow;
 
   ClayDecoration get hidden => copyWith(
         color: color.withValues(alpha: 0),
@@ -151,8 +138,6 @@ class ClayDecoration extends Decoration {
     Color? highlightColor,
     Color? shadeColor,
     Color? shadowColor,
-    double? rippleTime,
-    double? rippleAmp,
   }) {
     return ClayDecoration(
       color: color ?? this.color,
@@ -169,8 +154,6 @@ class ClayDecoration extends Decoration {
       highlightColor: highlightColor ?? this.highlightColor,
       shadeColor: shadeColor ?? this.shadeColor,
       shadowColor: shadowColor ?? this.shadowColor,
-      rippleTime: rippleTime ?? this.rippleTime,
-      rippleAmp: rippleAmp ?? this.rippleAmp,
     );
   }
 
@@ -197,8 +180,6 @@ class ClayDecoration extends Decoration {
       highlightColor: Color.lerp(highlightColor, b.highlightColor, t)!,
       shadeColor: Color.lerp(shadeColor, b.shadeColor, t)!,
       shadowColor: Color.lerp(shadowColor, b.shadowColor, t)!,
-      rippleTime: t < 0.5 ? rippleTime : b.rippleTime,
-      rippleAmp: ui.lerpDouble(rippleAmp, b.rippleAmp, t)!,
     );
   }
 
@@ -254,9 +235,7 @@ class ClayDecoration extends Decoration {
         other.edgeOpacity == edgeOpacity &&
         other.highlightColor == highlightColor &&
         other.shadeColor == shadeColor &&
-        other.shadowColor == shadowColor &&
-        other.rippleTime == rippleTime &&
-        other.rippleAmp == rippleAmp;
+        other.shadowColor == shadowColor;
   }
 
   @override
@@ -275,8 +254,6 @@ class ClayDecoration extends Decoration {
         highlightColor,
         shadeColor,
         shadowColor,
-        rippleTime,
-        rippleAmp,
       );
 }
 
@@ -384,19 +361,7 @@ class _ClayBoxPainter extends BoxPainter {
 
   RRect _shape(Rect rect) {
     final r = math.min(d.radius, math.min(rect.width, rect.height) / 2);
-    if (d.rippleTime <= 0 || d.rippleAmp <= 0) {
-      return RRect.fromRectAndRadius(rect, Radius.circular(r));
-    }
-    final a = rippleAt(d.rippleTime, amp: d.rippleAmp);
-    final b = rippleAt(d.rippleTime + 0.08, amp: d.rippleAmp);
-    final wobbled = Rect.fromLTRB(
-      rect.left + a,
-      rect.top - b,
-      rect.right - a,
-      rect.bottom + b,
-    );
-    final rad = math.min(r + a, math.min(wobbled.width, wobbled.height) / 2);
-    return RRect.fromRectAndRadius(wobbled, Radius.circular(rad));
+    return RRect.fromRectAndRadius(rect, Radius.circular(r));
   }
 
   static Color _darken(Color c, double amount) {

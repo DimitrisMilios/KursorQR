@@ -148,7 +148,6 @@ class DashboardNavbar extends StatelessWidget {
                         message: ownerEmail,
                         child: ClayPressable(
                           onTap: () => _openAccountMenu(avatarCtx),
-                          squash: 0.09,
                           builder: (context, hover, press, _) => Container(
                             width: 42,
                             height: 42,

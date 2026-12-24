@@ -50,7 +50,6 @@ class VerifyEmailScreen extends StatelessWidget {
                               asset: 'assets/clay/verify_envelope.png',
                               fallbackIcon: Icons.mark_email_unread_rounded,
                               size: 80,
-                              wobbleOnHover: true,
                             ),
                           ),
                         ),

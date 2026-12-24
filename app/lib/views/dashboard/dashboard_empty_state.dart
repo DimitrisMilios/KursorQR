@@ -23,7 +23,6 @@ class DashboardEmptyState extends StatelessWidget {
             asset: 'assets/clay/empty_qr_links.png',
             fallbackIcon: Icons.qr_code_2_rounded,
             size: 168,
-            wobbleOnHover: true,
           ),
           const SizedBox(height: 18),
           const Text(

@@ -239,7 +239,6 @@ class _InstantQrSandboxState extends State<InstantQrSandbox> {
                       asset: 'assets/clay/icon_studio.png',
                       fallbackIcon: Icons.auto_awesome_rounded,
                       size: 32,
-                      wobbleOnHover: true,
                     ),
                   ),
                   const SizedBox(width: 16),

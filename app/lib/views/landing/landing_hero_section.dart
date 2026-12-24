@@ -119,7 +119,6 @@ class _HeroCopy extends StatelessWidget {
               label: 'Create free account',
               icon: Icons.arrow_forward_rounded,
               size: ClayButtonSize.large,
-              ripple: true,
               onPressed: onCreateAccount,
             ),
             ClayButton.text(

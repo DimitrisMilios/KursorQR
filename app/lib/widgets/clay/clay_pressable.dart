@@ -2,7 +2,6 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/motion/clay_motion.dart';
-import 'jelly_transform.dart';
 
 /// Shared pointer interaction layer for Fast Clay controls (ADR-0001):
 /// fast bounded ease-out hover/press values, pointer cursor, zero Material
@@ -17,9 +16,6 @@ class ClayPressable extends StatefulWidget {
     this.onTapDown,
     this.enabled = true,
     this.enableHover = true,
-    this.squash,
-    this.surfaceRipple = false,
-    this.jelly,
     this.cursor = SystemMouseCursors.click,
     this.behavior = HitTestBehavior.opaque,
   });
@@ -36,9 +32,6 @@ class ClayPressable extends StatefulWidget {
   final GestureTapDownCallback? onTapDown;
   final bool enabled;
   final bool enableHover;
-  final double? squash;
-  final bool surfaceRipple;
-  final JellyController? jelly;
   final MouseCursor cursor;
   final HitTestBehavior behavior;
 

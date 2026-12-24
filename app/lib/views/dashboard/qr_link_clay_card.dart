@@ -152,7 +152,6 @@ class QrLinkClayCard extends StatelessWidget {
           // Interactive copyable short URL well
           ClayPressable(
             onTap: onCopyUrl,
-            squash: 0.03,
             builder: (context, hover, press, _) {
               final h = hover.clamp(0.0, 1.0);
               return ClayWell(

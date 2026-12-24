@@ -23,7 +23,6 @@ class ClayButton extends StatelessWidget {
     this.expand = false,
     this.busy = false,
     this.busyLabel,
-    this.ripple = false,
     this.textColor,
   });
 
@@ -37,7 +36,6 @@ class ClayButton extends StatelessWidget {
     this.expand = false,
     this.busy = false,
     this.busyLabel,
-    this.ripple = false,
     this.textColor,
   }) : variant = ClayButtonVariant.primary;
 
@@ -51,7 +49,6 @@ class ClayButton extends StatelessWidget {
     this.expand = false,
     this.busy = false,
     this.busyLabel,
-    this.ripple = false,
     this.textColor,
   }) : variant = ClayButtonVariant.gold;
 
@@ -65,7 +62,6 @@ class ClayButton extends StatelessWidget {
     this.expand = false,
     this.busy = false,
     this.busyLabel,
-    this.ripple = false,
     this.textColor,
   }) : variant = ClayButtonVariant.neutral;
 
@@ -79,11 +75,10 @@ class ClayButton extends StatelessWidget {
     this.expand = false,
     this.busy = false,
     this.busyLabel,
-    this.ripple = false,
     this.textColor,
   }) : variant = ClayButtonVariant.danger;
 
-  /// Flat text button with subtle hover tint and gentle press squash.
+  /// Flat text button with subtle hover tint and crisp press feedback.
   static Widget text({
     Key? key,
     required String label,
@@ -115,7 +110,6 @@ class ClayButton extends StatelessWidget {
   final bool expand;
   final bool busy;
   final String? busyLabel;
-  final bool ripple;
   final Color? textColor;
 
   double get _height => switch (size) {

@@ -85,7 +85,7 @@ class _LandingPageState extends State<LandingPage> {
     _scrollController.animateTo(
       target,
       duration: const Duration(milliseconds: 480),
-      curve: ClaySpringCurve.gentle,
+      curve: Curves.easeOutCubic,
     );
   }
 
